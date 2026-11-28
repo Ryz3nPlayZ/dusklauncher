@@ -149,6 +149,12 @@ object PauseStage {
     @JvmStatic
     fun hidesHud(): Boolean = phase != Phase.IDLE && amount >= HAND_SHARE
 
+    // the camera has left the eyes, so the body must render even if another mod (Astra's
+    // perspective cache only refreshes on Camera.tick, which stops while paused) keeps
+    // reporting first person to the renderer
+    @JvmStatic
+    fun showsBody(): Boolean = phase != Phase.IDLE && switched
+
     @JvmStatic
     fun animating(): Boolean = phase == Phase.RETURNING || (phase == Phase.STAGED && amount < 1f)
 

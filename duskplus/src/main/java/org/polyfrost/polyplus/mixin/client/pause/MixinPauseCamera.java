@@ -41,6 +41,9 @@ public abstract class MixinPauseCamera {
     private float eyeHeightOld;
 
     @Shadow
+    private boolean detached;
+
+    @Shadow
     protected abstract void setRotation(float yRot, float xRot);
 
     @Shadow
@@ -70,6 +73,7 @@ public abstract class MixinPauseCamera {
         if (pose == null) return;
         this.setRotation(pose.yaw, pose.pitch);
         this.setPosition(new Vec3(pose.x, pose.y, pose.z));
+        if (PauseStage.showsBody()) this.detached = true;
     }
 }
 //?}
