@@ -106,10 +106,9 @@ object DuskModules {
         tree.noCache = true
         tree.saveFunction = Runnable { saveNow() }
         val used = HashSet<String>()
-        // the HUD layout is dragged around on its own screen, and Dusk's menu stays one click away
+        // the HUD layout is dragged around on its own screen
         for ((label, button, screen) in listOf(
             Triple("HUD layout", "Edit HUD", "dev.dusk.client.gui.HudEditorScreen"),
-            Triple("Dusk menu", "Open Dusk menu", "dev.dusk.client.gui.DuskSettingsScreen"),
         )) {
             val prop = Properties.dummy(id = unique(used, "open/$button"), name = label).apply {
                 visualizer = Visualizer.ButtonVisualizer::class.java
@@ -124,39 +123,72 @@ object DuskModules {
         val order = listOf("HUD", "Movement", "Render", "Utility")
         val sorted = modules.withIndex().sortedWith(compareBy({ order.indexOf(category(it.value)).let { i -> if (i < 0) order.size else i } }, { it.index }))
         for ((_, module) in sorted) {
-            val id = module.call("id") as? String ?: continue
-            val name = module.call("name") as? String ?: id
-            val props = ArrayList<Property<*>>()
-            props += Properties.functional<Boolean>(
-                { module.call("enabled") == true },
-                { on -> if (on != (module.call("enabled") == true)) { module.call("setEnabled", on); save() } },
-                id = unique(used, "$id/enabled"), type = Boolean::class.javaPrimitiveType,
-                name = "Enabled", description = module.call("description") as? String,
-            ).apply { visualizer = Visualizer.SwitchVisualizer::class.java }
-            // key rows need modern input classes; on 1.8.9 Dusk Client is a Forge mod anyway
-            //? if > 1.8.9 {
-            module.call("toggleKey")?.let { toggle ->
-                runCatching { toggleKeyProperty(toggle, unique(used, "$id/togglekey")) }
-                    .onFailure { logger.debug("Dusk: skipped {}/toggleKey", id, it) }
-                    .getOrNull()?.let(props::add)
-            }
-            //?}
-            for (setting in (module.call("settings") as? List<*>).orEmpty()) {
-                setting ?: continue
-                val settingId = setting.call("id") as? String ?: continue
-                runCatching { property(module, setting, unique(used, "$id/$settingId")) }
-                    .onFailure { logger.debug("Dusk: skipped {}/{}", id, settingId, it) }
-                    .getOrNull()?.let(props::add)
-            }
-            linkDisplays(props)
+            val name = module.call("name") as? String ?: continue
             val label = category(module)
-            for (prop in props) {
+            for (prop in moduleProps(module, used, enabledRow = true) ?: continue) {
                 prop.category = label
                 prop.subcategory = name
                 tree.put(prop)
             }
         }
         return tree
+    }
+
+    /**
+     * One module's settings as a page of their own, for Dusk's menu: everything but the on/off
+     * switch, which the menu draws in the page's header. Null without DuskClient or that module.
+     */
+    fun moduleTree(id: String): Tree? {
+        val manager = manager() ?: return null
+        val module = modules(manager).firstOrNull { it.call("id") == id } ?: return null
+        val tree = Tree.tree()
+        tree.id = "$TREE_ID-$id"
+        tree.title = module.call("name") as? String ?: id
+        tree.noCache = true
+        tree.saveFunction = Runnable { saveNow() }
+        for (prop in moduleProps(module, HashSet(), enabledRow = false) ?: return tree) {
+            prop.category = "Settings"
+            prop.subcategory = "Settings"
+            tree.put(prop)
+        }
+        return tree
+    }
+
+    /** True when the module has anything to set besides being on or off. */
+    fun hasSettings(id: String): Boolean {
+        val manager = manager() ?: return false
+        val module = modules(manager).firstOrNull { it.call("id") == id } ?: return false
+        return module.call("toggleKey") != null || (module.call("settings") as? List<*>).orEmpty().isNotEmpty()
+    }
+
+    private fun moduleProps(module: Any, used: MutableSet<String>, enabledRow: Boolean): List<Property<*>>? {
+        val id = module.call("id") as? String ?: return null
+        val props = ArrayList<Property<*>>()
+        if (enabledRow) {
+            props += Properties.functional<Boolean>(
+                { module.call("enabled") == true },
+                { on -> if (on != (module.call("enabled") == true)) { module.call("setEnabled", on); save() } },
+                id = unique(used, "$id/enabled"), type = Boolean::class.javaPrimitiveType,
+                name = "Enabled", description = module.call("description") as? String,
+            ).apply { visualizer = Visualizer.SwitchVisualizer::class.java }
+        }
+        // key rows need modern input classes; on 1.8.9 Dusk Client is a Forge mod anyway
+        //? if > 1.8.9 {
+        module.call("toggleKey")?.let { toggle ->
+            runCatching { toggleKeyProperty(toggle, unique(used, "$id/togglekey")) }
+                .onFailure { logger.debug("Dusk: skipped {}/toggleKey", id, it) }
+                .getOrNull()?.let(props::add)
+        }
+        //?}
+        for (setting in (module.call("settings") as? List<*>).orEmpty()) {
+            setting ?: continue
+            val settingId = setting.call("id") as? String ?: continue
+            runCatching { property(module, setting, unique(used, "$id/$settingId")) }
+                .onFailure { logger.debug("Dusk: skipped {}/{}", id, settingId, it) }
+                .getOrNull()?.let(props::add)
+        }
+        linkDisplays(props)
+        return props
     }
 
     /** Opens one of DuskClient's screens over the current one; closing it comes back here. */

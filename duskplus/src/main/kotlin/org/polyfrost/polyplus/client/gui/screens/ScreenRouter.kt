@@ -12,6 +12,7 @@ import org.polyfrost.polyplus.client.gui.PolyPlusLobbyScreen
 import org.polyfrost.polyplus.client.gui.PolyPlusMainMenuScreen
 import org.polyfrost.polyplus.client.gui.pausescreen.OneClientPauseScreen
 import org.polyfrost.polyplus.client.gui.screens.connection.ConnectionRoutes
+import org.polyfrost.polyplus.client.gui.screens.dusk.DuskRoutes
 import org.polyfrost.polyplus.client.gui.screens.packs.PackRoutes
 import org.polyfrost.polyplus.client.gui.screens.realms.RealmsRoutes
 import org.polyfrost.polyplus.client.gui.screens.settings.SettingsRoutes
@@ -34,6 +35,7 @@ object ScreenRouter {
     fun route(screen: Screen?): Routed {
         if (screen == null) WorldRoutes.forget()
         if (screen == null || screen is ShellScreen) return Routed.show(screen)
+        DuskRoutes.route(screen)?.let { return it }
         WorldRoutes.wrapperOf(screen)?.let { return it }
         RealmsRoutes.wrapperOf(screen)?.let { return it }
         val current = ClientPlatform.currentScreen()

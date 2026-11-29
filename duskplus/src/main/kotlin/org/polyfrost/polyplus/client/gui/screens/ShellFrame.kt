@@ -194,7 +194,7 @@ private fun SwitchHint() {
 }
 
 @Composable
-private fun Modifier.shellSurface(shell: ScreenShell): Modifier {
+internal fun Modifier.shellSurface(shell: ScreenShell): Modifier {
     val shape = OneConfigTheme.shape(ShellModal.Radius)
     return when (shell) {
         ScreenShell.Lobby -> panel(ShellModal.Radius)
@@ -242,7 +242,7 @@ private fun ModalViewport(content: @Composable BoxScope.() -> Unit) {
 }
 
 @Composable
-private fun rememberReveal(): Float {
+internal fun rememberReveal(): Float {
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
     val reveal by Motion.animateFloatAsState(if (shown) 1f else 0f, tween(REVEAL_MILLIS, easing = FastOutSlowInEasing))
