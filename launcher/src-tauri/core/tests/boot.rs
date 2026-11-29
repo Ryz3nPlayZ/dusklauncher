@@ -121,6 +121,7 @@ async fn boot_to_menu() {
         profile::Loader::Forge => fasterlauncher_core::forge::forge_version(&version).unwrap(),
         profile::Loader::Vanilla | profile::Loader::Native => version,
         profile::Loader::Fabric => panic!("the fabric boot is covered by the client-mod gametests"),
+        profile::Loader::Ornithe => panic!("the Ornithe boot is tested in game"),
     };
     println!("effective version {}", version.id);
 

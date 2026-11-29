@@ -22,10 +22,26 @@ const LIBS: [(&str, &str); 3] = [
     ("fabric-language-kotlin", "fabric-language-kotlin"),
 ];
 
+/// The 1.8.9 build runs on Ornithe, whose libraries are pinned by Modrinth
+/// version id: the set tested together. OneConfig 1.9.5 and polycompose 3.0.10
+/// (Ornithe builds), Fabric Language Kotlin 1.14.2 (Modrinth lists it for
+/// 1.14+ only, but it doesn't touch the game), and Pylon 0.3.0 and the
+/// Ornithe Standard Libraries 0.26.3, which an Ornithe instance carries in
+/// its mods already and only come from here when they were taken out.
+const LIBS_1_8_9: [(&str, &str); 5] = [
+    ("oneconfig", "qX0lsG8i"),
+    ("polycompose", "hexiUoUr"),
+    ("fabric-language-kotlin", "SKW1BTL3"),
+    ("pylon", "pnIcE2ML"),
+    ("osl", "rbQO9s4r"),
+];
+const LEGACY: &str = "1.8.9";
+
 /// The fork build a game version runs: exact for 1.21.x, the release line
-/// for 26.x (one build covers 26.1, 26.1.1 and so on).
+/// for 26.x (one build covers 26.1, 26.1.1 and so on). 1.8.9's runs on
+/// Ornithe, the rest on Fabric.
 pub fn target_for(game_version: &str) -> Option<&'static str> {
-    const EXACT: [&str; 6] = ["1.21.1", "1.21.4", "1.21.5", "1.21.8", "1.21.10", "1.21.11"];
+    const EXACT: [&str; 7] = [LEGACY, "1.21.1", "1.21.4", "1.21.5", "1.21.8", "1.21.10", "1.21.11"];
     const LINES: [&str; 3] = ["26.1", "26.2", "26.3"];
     if let Some(v) = EXACT.iter().find(|v| **v == game_version) {
         return Some(v);
@@ -66,7 +82,21 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
         return Vec::new();
     };
     let mut out = vec![fork];
-    for (mod_id, project) in LIBS {
+    if target == LEGACY {
+        for (mod_id, version) in LIBS_1_8_9 {
+            if have(mod_id) {
+                continue;
+            }
+            match pinned_jar(state, mod_id, version).await {
+                Some(jar) => out.push(jar),
+                None => {
+                    tracing::warn!("could not get {mod_id} for {game_version}; launching without Dusk+");
+                    return Vec::new();
+                }
+            }
+        }
+    }
+    for (mod_id, project) in LIBS.iter().copied().filter(|_| target != LEGACY) {
         if have(mod_id) {
             continue;
         }
@@ -79,8 +109,8 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
         }
     }
     // e4mc, so a world hosted from the social screen gets an address friends
-    // can join. It sits idle until a world is opened to LAN.
-    if !have(crate::hosting::E4MC_MOD_ID) {
+    // can join. It sits idle until a world is opened to LAN. (No build for 1.8.9.)
+    if target != LEGACY && !have(crate::hosting::E4MC_MOD_ID) {
         match crate::hosting::relay_jar(state, game_version).await {
             Some(jar) => out.push(jar),
             None => tracing::warn!("could not get e4mc for {game_version}; in-game hosting will have no address"),
@@ -101,6 +131,9 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
         return Vec::new();
     }
     let mods = mods_dir.to_path_buf();
+    if target == LEGACY {
+        return out;
+    }
     for off in tokio::task::spawn_blocking(move || turn_off_for_relay(&jars_in(&mods))).await.unwrap_or_default() {
         tracing::warn!("turned off {} for this instance: it drops singleplayer joins next to e4mc", off.display());
     }
@@ -130,9 +163,44 @@ fn turn_off_for_relay(jars: &[PathBuf]) -> Vec<PathBuf> {
     off
 }
 
-/// fabric.mod.json of each jar that has one.
+/// fabric.mod.json of each jar that has one, and an id-and-version entry for
+/// each mod a jar bundles: the Ornithe Standard Libraries are one jar whose
+/// modules (`osl-keybinds`, `osl-core`, ...) are what other mods depend on.
 fn metas(jars: &[PathBuf]) -> Vec<serde_json::Value> {
-    jars.iter().filter_map(|p| crate::mods::fabric_meta(p)).collect()
+    let mut out = Vec::new();
+    for jar in jars {
+        let Some(meta) = crate::mods::fabric_meta(jar) else { continue };
+        out.extend(bundled(jar, &meta));
+        out.push(meta);
+    }
+    out
+}
+
+/// The mods bundled one level down in a jar, as bare `{id, version}` entries.
+fn bundled(jar: &Path, meta: &serde_json::Value) -> Vec<serde_json::Value> {
+    use std::io::Read;
+    let files: Vec<&str> = meta.get("jars").and_then(|v| v.as_array()).into_iter().flatten().filter_map(|j| j.get("file")?.as_str()).collect();
+    if files.is_empty() {
+        return Vec::new();
+    }
+    let Some(mut zip) = std::fs::File::open(jar).ok().and_then(|f| zip::ZipArchive::new(f).ok()) else { return Vec::new() };
+    let mut out = Vec::new();
+    for file in files {
+        let Some(bytes) = crate::mods::read_zip_entry(&mut zip, file, 64 << 20) else { continue };
+        let Ok(mut inner) = zip::ZipArchive::new(std::io::Cursor::new(bytes)) else { continue };
+        let Ok(mut entry) = inner.by_name("fabric.mod.json") else { continue };
+        let mut raw = Vec::new();
+        if entry.read_to_end(&mut raw).is_err() {
+            continue;
+        }
+        let Ok(m) = serde_json::from_slice::<serde_json::Value>(&raw) else { continue };
+        let mut bare = serde_json::json!({"id": text(&m, "id"), "version": text(&m, "version")});
+        if let Some(p) = m.get("provides") {
+            bare["provides"] = p.clone();
+        }
+        out.push(bare);
+    }
+    out
 }
 
 fn text<'a>(meta: &'a serde_json::Value, key: &str) -> &'a str {
@@ -302,6 +370,11 @@ fn is_fork(path: &Path) -> bool {
     crate::mods::fabric_meta(path).and_then(|m| m.get("id")?.as_str().map(|id| id == MOD_ID)).unwrap_or(false)
 }
 
+/// The loader a fork build is made for, as its folder under `duskplus/versions/` says.
+fn platform(target: &str) -> &'static str {
+    if target == LEGACY { "ornithe" } else { "fabric" }
+}
+
 /// A local build of the fork: `DUSK_PLUS_JAR` (a jar, or a folder holding
 /// one) when set, else in debug builds the repo's own `duskplus/` output.
 fn local_fork(target: &str) -> Option<PathBuf> {
@@ -320,10 +393,12 @@ fn local_fork(target: &str) -> Option<PathBuf> {
         if over.is_file() {
             return is_fork(&over).then_some(over);
         }
-        return pick(&over).or_else(|| pick(&over.join(format!("{target}-fabric/build/libs"))));
+        return pick(&over).or_else(|| pick(&over.join(format!("{target}-{}/build/libs", platform(target)))));
     }
     if cfg!(debug_assertions) {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../duskplus/versions").join(format!("{target}-fabric/build/libs"));
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../duskplus/versions")
+            .join(format!("{target}-{}/build/libs", platform(target)));
         return pick(&dir);
     }
     None
@@ -398,6 +473,43 @@ async fn library_jar(state: &AppState, project: &str, game_version: &str) -> Opt
     }
 }
 
+/// Pylon, for an Ornithe instance whose mods/ lacks it: Ornithe's 1.8.9 runs
+/// without LWJGL 2 (see `ornithe.rs` in core), so without Pylon no window opens.
+pub async fn pylon_if_missing(state: &AppState, mods_dir: &Path) -> Option<PathBuf> {
+    let mods = mods_dir.to_path_buf();
+    let have = tokio::task::spawn_blocking(move || crate::mods::fabric_mod_ids(&mods).contains("pylon")).await.unwrap_or(false);
+    if have {
+        return None;
+    }
+    let (mod_id, version) = LIBS_1_8_9.iter().copied().find(|(id, _)| *id == "pylon")?;
+    pinned_jar(state, mod_id, version).await
+}
+
+/// A library pinned by Modrinth version id, kept in
+/// `tools/duskplus/libs/<mod>/<version id>/`. A pin never changes, so a copy
+/// on disk is used as it is.
+async fn pinned_jar(state: &AppState, mod_id: &str, version_id: &str) -> Option<PathBuf> {
+    let dir = state.data_dir.join("tools").join("duskplus").join("libs").join(safe(mod_id)).join(safe(version_id));
+    if let Some(jar) = jars_in(&dir).into_iter().next() {
+        return Some(jar);
+    }
+    let fetched = async {
+        let ver = mr::version(&state.client, version_id).await.map_err(|e| e.to_string())?;
+        let file = ver.files.iter().find(|f| f.primary).or_else(|| ver.files.first()).ok_or("no file")?;
+        let dest = dir.join(crate::mods::sanitize_filename(&file.filename)?);
+        let dl = download::Download {
+            url: file.url.clone(),
+            dest: dest.clone(),
+            sha1: file.hashes.get("sha1").cloned(),
+            size: Some(file.size),
+        };
+        download::download_one(&state.client, &dl).await.map_err(|e| e.to_string())?;
+        Ok::<_, String>(dest)
+    }
+    .await;
+    fetched.map_err(|e| tracing::warn!("could not fetch {mod_id} ({version_id}): {e}")).ok()
+}
+
 fn jars_in(dir: &Path) -> Vec<PathBuf> {
     std::fs::read_dir(dir)
         .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "jar")).collect())
@@ -416,7 +528,8 @@ mod tests {
         assert_eq!(target_for("26.1"), Some("26.1"));
         assert_eq!(target_for("26.1.2"), Some("26.1"));
         assert_eq!(target_for("26.10"), None);
-        assert_eq!(target_for("1.8.9"), None);
+        assert_eq!(target_for("1.8.9"), Some("1.8.9"));
+        assert_eq!(target_for("1.8.8"), None);
     }
 
     #[test]
@@ -474,6 +587,32 @@ mod tests {
         assert_eq!(off, vec![dir.join("krypton-0.2.10.jar.disabled")]);
         assert!(!dir.join("krypton-0.2.10.jar").exists());
         assert!(dir.join("sodium.jar").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_the_modules_a_jar_bundles() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("duskplus-bundled-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut inner = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        inner.start_file("fabric.mod.json", zip::write::SimpleFileOptions::default()).unwrap();
+        write!(inner, r#"{{"schemaVersion":1,"id":"osl-keybinds","version":"0.3.4"}}"#).unwrap();
+        let inner = inner.finish().unwrap().into_inner();
+        let path = dir.join("osl.jar");
+        let mut outer = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let opts = zip::write::SimpleFileOptions::default();
+        outer.start_file("fabric.mod.json", opts).unwrap();
+        write!(outer, r#"{{"schemaVersion":1,"id":"osl","version":"0.26.3","jars":[{{"file":"META-INF/jars/keybinds.jar"}}]}}"#).unwrap();
+        outer.start_file("META-INF/jars/keybinds.jar", opts).unwrap();
+        outer.write_all(&inner).unwrap();
+        outer.finish().unwrap();
+
+        let theirs = metas(&[path]);
+        let ours = vec![serde_json::json!({"id": "polyplus", "version": "2.4.1", "depends": {"osl-keybinds": "*"}})];
+        assert_eq!(clash(&theirs, &ours), None);
+        assert!(clash(&[], &ours).is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

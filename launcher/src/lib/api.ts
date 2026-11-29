@@ -1424,6 +1424,7 @@ const sideEffects = new Set([
   'pick_optifine',
   'download_optifine',
   'create_hypixel_instance',
+  'create_ornithe_instance',
   'install_bundled_pack',
   'import_wallpaper',
   'remove_wallpaper',
@@ -2129,6 +2130,9 @@ export const api = {
   /** the 1.8.9 Forge instance; `note` says what didn't make it in */
   createHypixelInstance: (name: string, optifine: string | null, copyFrom: string | null, pylon: boolean) =>
     invoke<{ profile: Profile; note: string | null }>('create_hypixel_instance', { name, optifine, copyFrom, pylon }),
+  /** the 1.8.9 Ornithe instance: Fabric Loader on Ornithe, Dusk+ and a performance set from Modrinth */
+  createOrnitheInstance: (name: string, copyFrom: string | null) =>
+    invoke<{ profile: Profile; note: string | null }>('create_ornithe_instance', { name, copyFrom }),
   /** a new instance with this one's settings and folder (not its logs or screenshots) */
   duplicateProfile: (id: string) => invoke<Profile>('duplicate_profile', { id }),
   repairProfile: (id: string) => invoke<void>('repair_profile', { id }),

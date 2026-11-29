@@ -153,6 +153,8 @@ pub enum Loader {
     NeoForge,
     /// 1.8.9 only, see `forge.rs`
     Forge,
+    /// Fabric Loader on Ornithe's intermediary, 1.8.9 only, see `ornithe.rs`
+    Ornithe,
     /// the Rust game (Dusk Native), not a Java loader
     Native,
 }
@@ -164,13 +166,14 @@ impl Loader {
             Loader::Fabric => "fabric",
             Loader::NeoForge => "neoforge",
             Loader::Forge => "forge",
+            Loader::Ornithe => "ornithe",
             Loader::Native => "native",
         }
     }
 
     /// Whether jars in `mods/` mean anything to this loader.
     pub fn takes_mods(&self) -> bool {
-        matches!(self, Loader::Fabric | Loader::NeoForge | Loader::Forge)
+        matches!(self, Loader::Fabric | Loader::NeoForge | Loader::Forge | Loader::Ornithe)
     }
 
     pub fn parse(s: &str) -> Loader {
@@ -180,6 +183,8 @@ impl Loader {
             Loader::NeoForge
         } else if s.eq_ignore_ascii_case("forge") {
             Loader::Forge
+        } else if s.eq_ignore_ascii_case("ornithe") {
+            Loader::Ornithe
         } else if s.eq_ignore_ascii_case("native") {
             Loader::Native
         } else {

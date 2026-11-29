@@ -120,7 +120,7 @@ pub struct HypixelInstance {
     note: Option<String>,
 }
 
-async fn add_modrinth(
+pub(crate) async fn add_modrinth(
     app: &AppHandle,
     state: &State<'_, AppState>,
     profile_id: &str,
@@ -140,7 +140,7 @@ async fn add_modrinth(
 /// Bring the copied instance's Dusk HUD layout and module states across. The
 /// 1.8.9 build reads the same ids, so the file works as it is; entries for
 /// modules this build doesn't have are kept in the file untouched.
-fn copy_dusk_config(from: &Path, to: &Path) -> Result<(), String> {
+pub(crate) fn copy_dusk_config(from: &Path, to: &Path) -> Result<(), String> {
     let source = from.join("config").join("duskclient-hud.json");
     let text = match std::fs::read_to_string(&source) {
         Ok(t) => t,

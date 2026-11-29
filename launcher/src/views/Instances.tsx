@@ -403,7 +403,7 @@ function NewInstance({
   onBrowse: () => void;
   onCreated: (p: Profile) => void;
 }) {
-  const [step, setStep] = useState<'pick' | 'custom' | 'import' | 'hypixel'>('pick');
+  const [step, setStep] = useState<'pick' | 'custom' | 'import' | 'hypixel' | 'ornithe'>('pick');
   const [versions, setVersions] = useState<Version[]>([]);
   const [art, setArt] = useState<ReleaseArt[]>([]);
   /* the DUSK PROFILE's version and name; the name follows the version until
@@ -491,6 +491,15 @@ function NewInstance({
               <span className="vcard__drop">OptiFine, your keys and your settings, built for fast texture packs.</span>
             </span>
             <span className="vcard__tag">Forge</span>
+          </button>
+
+          <button type="button" className="vtile" onClick={() => setStep('ornithe')}>
+            <img src={instanceBanner} alt="" draggable={false} />
+            <span className="vtile__info">
+              <TT size={36} keep>1.8.9 Ornithe</TT>
+              <span className="vcard__drop">Dusk+ menus and a modern renderer on 1.8.9, with your settings.</span>
+            </span>
+            <span className="vcard__tag">Ornithe</span>
           </button>
 
           <div className="vcards">
@@ -605,6 +614,10 @@ function NewInstance({
 
   if (step === 'hypixel') {
     return <HypixelSetup onBack={() => setStep('pick')} onClose={onClose} onCreated={onCreated} />;
+  }
+
+  if (step === 'ornithe') {
+    return <OrnitheSetup onBack={() => setStep('pick')} onClose={onClose} onCreated={onCreated} />;
   }
 
   return (
@@ -939,6 +952,118 @@ function HypixelSetup({
           </PxButton>
           <span className="modal__spacer" />
           <PxButton family="accent" height="md" disabled={busy || fetching || !name.trim()} onClick={() => void create()}>
+            <TT size={16} tone="accent">{busy ? 'CREATING…' : 'CREATE'}</TT>
+          </PxButton>
+        </div>
+      </PxBox>
+    </div>
+  );
+}
+
+/* the 1.8.9 Ornithe tile's form. Every mod comes from Modrinth when the
+   instance is made, so there is nothing to bring but a name and settings. */
+function OrnitheSetup({
+  onBack,
+  onClose,
+  onCreated,
+}: {
+  onBack: () => void;
+  onClose: () => void;
+  onCreated: (p: Profile) => void;
+}) {
+  const [name, setName] = useState('1.8.9 Ornithe');
+  const [instances, setInstances] = useState<Profile[]>([]);
+  const [copyFrom, setCopyFrom] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  /* made, but something didn't make it in: say what before moving on */
+  const [made, setMade] = useState<{ profile: Profile; note: string } | null>(null);
+
+  useEffect(() => {
+    void api
+      .listProfiles()
+      .then((all) => {
+        const played = all.filter((p) => p.loader !== 'native').sort((a, b) => (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0));
+        setInstances(played);
+        setCopyFrom((cur) => cur || (played.find((p) => p.gameVersion !== '1.8.9') ?? played[0])?.id || '');
+      })
+      .catch(() => setInstances([]));
+  }, []);
+
+  const create = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const { profile, note } = await api.createOrnitheInstance(name, copyFrom || null);
+      if (note) setMade({ profile, note });
+      else onCreated(profile);
+    } catch (e) {
+      setErr(String(e));
+    }
+    setBusy(false);
+  };
+
+  if (made) {
+    return (
+      <div className="modal-scrim">
+        <PxBox family="panel" className="px--window modal extimport" onClick={(e) => e.stopPropagation()}>
+          <TT size={22}>INSTANCE CREATED</TT>
+          <span className="meta">{made.note}</span>
+          <div className="modal__row">
+            <span className="modal__spacer" />
+            <PxButton family="accent" height="md" onClick={() => onCreated(made.profile)}>
+              <TT size={16} tone="accent">OPEN INSTANCE</TT>
+            </PxButton>
+          </div>
+        </PxBox>
+      </div>
+    );
+  }
+
+  return (
+    <div className="modal-scrim" onClick={busy ? undefined : onClose}>
+      <PxBox family="panel" className="px--window modal newinst" onClick={(e) => e.stopPropagation()}>
+        <TT size={22} keep>1.8.9 Ornithe</TT>
+
+        <div className="modal__row">
+          <span className="modal__label">
+            <TT size={16} tone="dim">INSTANCE NAME</TT>
+          </span>
+          <PxBox family="panel" height="md">
+            <input className="input" aria-label="Instance name" value={name} onChange={(e) => setName(e.target.value)} />
+          </PxBox>
+        </div>
+
+        <div className="modal__row">
+          <span className="modal__label">
+            <TT size={16} tone="dim">SETTINGS FROM</TT>
+          </span>
+          <PxBox family="panel" height="md">
+            <select className="input select" aria-label="Copy settings from" value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+              <option value="">Start with default settings</option>
+              {instances.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </PxBox>
+        </div>
+        <span className="meta">Brings your keys, sensitivity, FOV, video and sound settings over. Resource packs stay out.</span>
+
+        <span className="meta">
+          Fabric Loader on Ornithe, running on Java 25. Adds Pylon, Argentum, Sarcio, Slipstream, Async Logger and Dynamic FPS
+          from Modrinth; Dusk+ goes in at launch when it's turned on in Settings.
+        </span>
+
+        {err && <span className="meta">{err}</span>}
+
+        <div className="modal__row">
+          <PxButton family="grey" height="md" disabled={busy} onClick={onBack}>
+            <TT size={16}>BACK</TT>
+          </PxButton>
+          <span className="modal__spacer" />
+          <PxButton family="accent" height="md" disabled={busy || !name.trim()} onClick={() => void create()}>
             <TT size={16} tone="accent">{busy ? 'CREATING…' : 'CREATE'}</TT>
           </PxButton>
         </div>

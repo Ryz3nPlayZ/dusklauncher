@@ -917,8 +917,15 @@ pub async fn install_and_launch(
         && crate::duskplus::loader_ok(profile.loader_version.as_deref())
     {
         crate::duskplus::jars(&state, &profile.game_version, &dirs.mods).await
+    } else if profile.loader == Loader::Ornithe && state.settings.lock().unwrap().dusk_plus {
+        // 1.8.9 on Ornithe: Dusk+ goes in on its own, no DuskClient under it
+        crate::duskplus::jars(&state, &profile.game_version, &dirs.mods).await
     } else {
         Vec::new()
+    };
+    let ornithe_pylon = match profile.loader {
+        Loader::Ornithe => crate::duskplus::pylon_if_missing(&state, &dirs.mods).await,
+        _ => None,
     };
     let profile = {
         let mut p = profile;
@@ -944,6 +951,17 @@ pub async fn install_and_launch(
             p.jvm_args.push(format!("-Ddusk.loadout={}", crate::cosmetics::loadout_path(&state.data_dir).display()));
             if let Err(e) = crate::cosmetics::write_loadout_to_instance(&state.data_dir, &dirs.root) {
                 tracing::warn!("could not write cosmetics loadout to instance: {e}");
+            }
+        }
+        if p.loader == Loader::Ornithe {
+            let mut add_mods: Vec<std::path::PathBuf> = ornithe_pylon.into_iter().collect();
+            add_mods.extend(dusk_plus.iter().cloned());
+            let mut seen = std::collections::HashSet::new();
+            add_mods.retain(|jar| seen.insert(jar.clone()));
+            if let Ok(list) = std::env::join_paths(&add_mods) {
+                if !add_mods.is_empty() {
+                    p.jvm_args.push(format!("-Dfabric.addMods={}", list.to_string_lossy()));
+                }
             }
         }
         if p.loader == Loader::Fabric {
@@ -1325,7 +1343,7 @@ async fn java_for_mods(
     dirs: &fasterlauncher_core::profile::ProfileDirs,
     java: fasterlauncher_core::meta::JavaVersion,
 ) -> fasterlauncher_core::meta::JavaVersion {
-    if profile.loader != Loader::Fabric {
+    if !matches!(profile.loader, Loader::Fabric | Loader::Ornithe) {
         return java;
     }
     let mods = dirs.mods.clone();
@@ -1481,6 +1499,14 @@ async fn install_profile(
             merged
         }
         Loader::Forge => fasterlauncher_core::forge::forge_version(&version).map_err(|e| e.to_string())?,
+        Loader::Ornithe => fasterlauncher_core::ornithe::install_ornithe(
+            client,
+            profile.loader_version.as_deref(),
+            &dirs.versions,
+            &version,
+        )
+        .await
+        .map_err(|e| e.to_string())?,
         // the game reads the owner's vanilla files when it's prepared
         Loader::Vanilla | Loader::Native => version,
     };

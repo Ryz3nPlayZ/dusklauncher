@@ -711,6 +711,8 @@ function SettingsTab({
               ? `NeoForge ${profile.loader === 'neoforge' && profile.loaderVersion ? profile.loaderVersion : '— newest build for the version'}. DuskClient is Fabric-only.`
               : loader === 'forge'
                 ? 'Forge for 1.8.9. DuskClient is Fabric-only.'
+                : loader === 'ornithe'
+                ? `Fabric Loader on Ornithe for 1.8.9${profile.loaderVersion ? `, ${profile.loaderVersion}` : ''}. Dusk+ goes in when it's turned on.`
                 : loader === 'native'
                 ? 'The Rust game, on the one Minecraft version it plays. Java mods in the folder are ignored.'
                 : 'Plain vanilla, no modloader. Mods in the folder are ignored.'
@@ -723,6 +725,7 @@ function SettingsTab({
             { value: 'fabric', label: 'FABRIC' },
             { value: 'neoforge', label: 'NEOFORGE' },
             ...(profile.loader === 'forge' ? [{ value: 'forge', label: 'FORGE' }] : []),
+            ...(profile.loader === 'ornithe' ? [{ value: 'ornithe', label: 'ORNITHE' }] : []),
             ...(native?.available || profile.loader === 'native' ? [{ value: 'native', label: 'DUSK NATIVE' }] : []),
           ]}
           onPick={setLoader}

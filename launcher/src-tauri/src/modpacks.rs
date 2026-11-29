@@ -911,7 +911,8 @@ async fn pack_index(state: &AppState, profile: &Profile) -> Result<(mr::MrpackIn
         Loader::Fabric => Some("fabric-loader"),
         Loader::NeoForge => Some("neoforge"),
         Loader::Forge => Some("forge"),
-        Loader::Vanilla | Loader::Native => None,
+        // a pack format has no key for Ornithe; Vanilla and Native take no loader
+        Loader::Vanilla | Loader::Native | Loader::Ornithe => None,
     };
     if let (Some(key), Some(v)) = (loader_key, &profile.loader_version) {
         dependencies.insert(key.to_string(), v.clone());

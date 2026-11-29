@@ -21,6 +21,7 @@ mod logs;
 mod modpacks;
 mod mods;
 mod native_game;
+mod ornithe_instance;
 mod packfix;
 mod packmods;
 mod party;
@@ -140,6 +141,7 @@ pub fn run() {
             hypixel::pick_optifine,
             hypixel::create_hypixel_instance,
             hypixel::download_optifine,
+            ornithe_instance::create_ornithe_instance,
             worlds::backup_world,
             worlds::export_world,
             worlds::list_world_backups,

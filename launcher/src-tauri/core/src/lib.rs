@@ -10,6 +10,7 @@ pub mod native;
 pub mod natives;
 pub mod pool;
 pub mod neoforge;
+pub mod ornithe;
 pub mod profile;
 
 use thiserror::Error;
