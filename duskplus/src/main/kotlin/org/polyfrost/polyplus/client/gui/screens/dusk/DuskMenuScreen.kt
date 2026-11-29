@@ -99,7 +99,12 @@ private val MODULE_ENTRIES = listOf("ALL", "NEW", "HUD", "RENDER", "MOVEMENT", "
 private val CATEGORY_ORDER = listOf("HUD", "RENDER", "MOVEMENT", "UTILITY")
 
 // Dusk pages drawn here; the rest still open Dusk's own screen
-private val IN_WINDOW = listOf("FRIENDS", "PACKS", "KEYBINDS", "PREFERENCES", "PERFORMANCE", "WAYPOINTS", "QUESTS")
+// each page Dusk+ draws, with the bridge method its data needs; a Dusk without it keeps its own screen
+private val IN_WINDOW = mapOf(
+    "FRIENDS" to null, "PACKS" to "packSearch", "KEYBINDS" to null, "PREFERENCES" to null,
+    "PERFORMANCE" to "perf", "WAYPOINTS" to "waypoints", "QUESTS" to "quests", "MEDIA" to "media",
+    "STYLES" to "styleCategories", "STATS" to "stats",
+).filter { (_, needs) -> needs == null || DuskMenu.has(needs) }.keys.toList()
 
 private fun iconOf(entry: String): String = when (entry) {
     "ALL" -> "dots-grid"
@@ -220,6 +225,9 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
                     screen.entry == "PERFORMANCE" -> DuskPerformancePage { PageHeader(screen, "Performance") }
                     screen.entry == "WAYPOINTS" -> DuskWaypointsPage { PageHeader(screen, "Waypoints") }
                     screen.entry == "QUESTS" -> DuskQuestsPage { PageHeader(screen, "Quests") }
+                    screen.entry == "MEDIA" -> DuskMediaPage { PageHeader(screen, "Media") }
+                    screen.entry == "STYLES" -> DuskStylesPage { PageHeader(screen, "Styles") }
+                    screen.entry == "STATS" -> DuskStatsPage { PageHeader(screen, "Stats") }
                     else -> ModuleGrid(screen)
                 }
             }

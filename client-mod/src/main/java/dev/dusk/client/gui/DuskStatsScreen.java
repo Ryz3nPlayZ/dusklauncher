@@ -189,7 +189,7 @@ public class DuskStatsScreen extends PanelScreen {
         };
     }
 
-    private List<Entry> base(int t, StatsCounter st) {
+    private static List<Entry> base(List<Entry>[] entries, int t, StatsCounter st) {
         if (entries[t] != null) return entries[t];
         List<Entry> out = new ArrayList<>();
         if (t == GENERAL) {
@@ -236,23 +236,55 @@ public class DuskStatsScreen extends PanelScreen {
         dirty = true;
         if (mc.player == null) return;
         StatsCounter st = mc.player.getStats();
-        for (Entry e : base(tab, st)) {
-            if (e.stat != null) {
-                e.values[0] = st.getValue(e.stat);
-                e.shown = e.stat.format(e.values[0]);
-            } else if (e.type != null) {
-                e.values[0] = value(st, Stats.ENTITY_KILLED, e.type);
-                e.values[1] = value(st, Stats.ENTITY_KILLED_BY, e.type);
-            } else if (e.icon != null) {
-                Item item = e.icon.getItem();
-                e.values[0] = e.block != null ? value(st, Stats.BLOCK_MINED, e.block) : 0;
-                e.values[1] = value(st, Stats.ITEM_CRAFTED, item);
-                e.values[2] = value(st, Stats.ITEM_USED, item);
-                e.values[3] = value(st, Stats.ITEM_BROKEN, item);
-                e.values[4] = value(st, Stats.ITEM_PICKED_UP, item);
-                e.values[5] = value(st, Stats.ITEM_DROPPED, item);
-            }
+        for (Entry e : base(entries, tab, st)) fill(e, st);
+    }
+
+    private static void fill(Entry e, StatsCounter st) {
+        if (e.stat != null) {
+            e.values[0] = st.getValue(e.stat);
+            e.shown = e.stat.format(e.values[0]);
+        } else if (e.type != null) {
+            e.values[0] = value(st, Stats.ENTITY_KILLED, e.type);
+            e.values[1] = value(st, Stats.ENTITY_KILLED_BY, e.type);
+        } else if (e.icon != null) {
+            Item item = e.icon.getItem();
+            e.values[0] = e.block != null ? value(st, Stats.BLOCK_MINED, e.block) : 0;
+            e.values[1] = value(st, Stats.ITEM_CRAFTED, item);
+            e.values[2] = value(st, Stats.ITEM_USED, item);
+            e.values[3] = value(st, Stats.ITEM_BROKEN, item);
+            e.values[4] = value(st, Stats.ITEM_PICKED_UP, item);
+            e.values[5] = value(st, Stats.ITEM_DROPPED, item);
         }
+    }
+
+    // ---- the Dusk+ page ---------------------------------------------------------
+
+    @SuppressWarnings("unchecked")
+    private static final List<Entry>[] PAGE = new List[3];
+    private static long pageRequestedAt;
+
+    /**
+     * A tab's entries with fresh numbers, as {name, id, mod, kind, int[] values, shown, is block,
+     * egg id}; empty outside a world. {@code rebuild} re-reads the list, which for mobs follows the kills.
+     */
+    static List<Object[]> pageRows(int t, boolean rebuild) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null || t < 0 || t > 2) return List.of();
+        long now = System.currentTimeMillis();
+        if (now - pageRequestedAt > REQUEST_MS) {
+            pageRequestedAt = now;
+            ClientPacketListener conn = mc.getConnection();
+            if (conn != null) conn.send(new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.REQUEST_STATS));
+        }
+        StatsCounter st = mc.player.getStats();
+        if (rebuild) PAGE[t] = null;
+        List<Object[]> out = new ArrayList<>();
+        for (Entry e : base(PAGE, t, st)) {
+            fill(e, st);
+            String icon = e.icon == null ? "" : BuiltInRegistries.ITEM.getKey(e.icon.getItem()).toString();
+            out.add(new Object[]{e.name, e.id, e.mod, e.kind, e.values.clone(), e.shown, e.block != null, icon});
+        }
+        return out;
     }
 
     /** The number the grid sorts and filters by. */

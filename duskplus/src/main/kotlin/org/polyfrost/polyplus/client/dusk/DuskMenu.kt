@@ -18,6 +18,9 @@ object DuskMenu {
 
     class Page(val section: String, val entry: String, val label: String, val world: Boolean)
 
+    /** Whether this Dusk build has a bridge method (1.8.9 has fewer pages' data). */
+    fun has(name: String): Boolean = api?.methods?.any { it.name == name } == true
+
     private fun call(name: String, vararg args: Any?): Any? {
         val type = api ?: return null
         return runCatching {
@@ -198,6 +201,145 @@ object DuskMenu {
             )
         }
     }
+
+    class MediaFile(val path: String, val title: String, val info: String)
+
+    /** Blocks on the disk: tab 0 screenshots, 1 videos, 2 clips, 3 replays, newest first. */
+    fun media(tab: Int): List<MediaFile> = (call("media", tab) as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 3) return@mapNotNull null
+        MediaFile(c[0] as String, c[1] as String, c[2] as String)
+    }
+
+    /** Blocks on the disk: a screenshot, or a video's or recording's thumbnail. */
+    fun mediaImage(tab: Int, path: String): ByteArray? = call("mediaImage", tab, path) as? ByteArray
+
+    fun deleteMedia(tab: Int, path: String): String = call("deleteMedia", tab, path) as? String ?: "Couldn't delete it."
+
+    fun openMedia(path: String) {
+        call("openMedia", path)
+    }
+
+    fun openMediaFolder(tab: Int) {
+        call("openMediaFolder", tab)
+    }
+
+    fun canWatchMedia(): Boolean = call("canWatchMedia") == true
+
+    /** Null once the replay viewer opens, else why it didn't. */
+    fun watchMedia(path: String): String? = if (api == null) "Dusk Client isn't loaded." else call("watchMedia", path) as? String
+
+    fun mediaStatus(tab: Int): String? = call("mediaStatus", tab) as? String
+
+    fun mediaEmpty(tab: Int): Pair<String, String> {
+        val a = call("mediaEmpty", tab) as? Array<*>
+        return (a?.getOrNull(0) as? String ?: "Nothing here yet") to (a?.getOrNull(1) as? String ?: "")
+    }
+
+    class MediaSetting(val kind: String, val label: String, val help: String, val choices: List<Pair<String, String>>, val current: String, val enabled: Boolean)
+
+    fun mediaSettings(): List<MediaSetting> = (call("mediaSettings") as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 6) return@mapNotNull null
+        val choices = (c[3] as? Array<*>).orEmpty().mapNotNull { o -> (o as? Array<*>)?.let { it[0] as String to it[1] as String } }
+        MediaSetting(c[0] as String, c[1] as String, c[2] as String, choices, c[4] as String, c[5] == true)
+    }
+
+    fun setMediaSetting(index: Int, value: String) {
+        call("setMediaSetting", index, value)
+    }
+
+    /** Remembers the picks, so [stylesClosed] reloads the game's resources only when they changed. */
+    fun stylesOpened() {
+        call("stylesOpened")
+    }
+
+    fun stylesClosed() {
+        call("stylesClosed")
+    }
+
+    /** Blocks on the disk: reads the styles folder. */
+    fun scanStyles() {
+        call("scanStyles")
+    }
+
+    class StyleCategory(val id: String, val name: String, val set: Boolean)
+
+    fun styleCategories(): List<StyleCategory> = (call("styleCategories") as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 3) return@mapNotNull null
+        StyleCategory(c[0] as String, c[1] as String, c[2] == true)
+    }
+
+    fun styleCategoryIcon(id: String): ByteArray? = call("styleCategoryIcon", id) as? ByteArray
+
+    /** [file] is "" for Default, the first in each list. */
+    class Style(val file: String, val name: String, val addon: Boolean, val picked: Boolean)
+
+    fun styles(category: String): List<Style> = (call("styles", category) as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 4) return@mapNotNull null
+        Style(c[0] as String, c[1] as String, c[2] == true, c[3] == true)
+    }
+
+    fun styleIcon(file: String): ByteArray? = call("styleIcon", file) as? ByteArray
+
+    fun pickStyle(category: String, file: String) {
+        call("pickStyle", category, file)
+    }
+
+    fun styleStatus(category: String): String = call("styleStatus", category) as? String ?: ""
+
+    /** {id, name, swatch ARGB}; "" is the category's own colours. */
+    fun styleLooks(): List<Triple<String, String, Int>> = (call("styleLooks") as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 3) return@mapNotNull null
+        Triple(c[0] as String, c[1] as String, c[2] as Int)
+    }
+
+    /** "" for none, a preset id, or "#RRGGBB". */
+    fun styleLook(category: String): String = call("styleLook", category) as? String ?: ""
+
+    fun setStyleLook(category: String, id: String) {
+        call("setStyleLook", category, id)
+    }
+
+    /** Null where the crystal see-through setting doesn't apply. */
+    fun styleSeeThrough(category: String): String? = call("styleSeeThrough", category) as? String
+
+    fun cycleStyleSeeThrough() {
+        call("cycleStyleSeeThrough")
+    }
+
+    fun styleSetups(): List<String> = (call("styleSetups") as? List<*>).orEmpty().filterIsInstance<String>()
+
+    fun saveStyleSetup(): String? = call("saveStyleSetup") as? String
+
+    fun useStyleSetup(name: String) {
+        call("useStyleSetup", name)
+    }
+
+    fun deleteStyleSetup(name: String) {
+        call("deleteStyleSetup", name)
+    }
+
+    fun openStylesFolder() {
+        call("openStylesFolder")
+    }
+
+    /** One stat entry; [values] line up with the tab's stat names, [shown] is the general tab's formatted number. */
+    class Stat(val name: String, val id: String, val mod: String, val kind: String, val values: IntArray, val shown: String, val block: Boolean, val icon: String) {
+        val total: Long get() = values.fold(0L) { a, v -> a + v }
+    }
+
+    /** A Stats tab: 0 general, 1 items, 2 mobs; empty outside a world. [rebuild] re-reads the list, which for mobs follows the kills. */
+    fun stats(tab: Int, rebuild: Boolean): List<Stat> = (call("stats", tab, rebuild) as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 8) return@mapNotNull null
+        Stat(c[0] as String, c[1] as String, c[2] as String, c[3] as String, c[4] as IntArray, c[5] as String, c[6] == true, c[7] as String)
+    }
+
+    fun statIcon(itemId: String): ByteArray? = call("statIcon", itemId) as? ByteArray
 
     /** Tells Dusk which sidebar entries Dusk+ draws, so Dusk's own pages hand them back here. */
     fun setDrawn(entries: List<String>) {

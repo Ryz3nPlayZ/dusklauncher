@@ -77,6 +77,10 @@ public class MediaScreen extends PanelScreen {
     // ---- data ---------------------------------------------------------------
 
     private Path dir() {
+        return dir(tab);
+    }
+
+    public static Path dir(int tab) {
         return switch (tab) {
             case VIDEOS -> Mcpr.videosDir();
             case CLIPS -> Mcpr.clipsDir();
@@ -86,7 +90,22 @@ public class MediaScreen extends PanelScreen {
     }
 
     private boolean recordings() {
+        return recordings(tab);
+    }
+
+    private static boolean recordings(int tab) {
         return tab == CLIPS || tab == REPLAYS;
+    }
+
+    /** {@code tab}'s files, newest first; reads every file's metadata, so off the render thread. */
+    public static List<Mcpr.Entry> list(int tab) {
+        return Mcpr.list(dir(tab), recordings(tab) ? ".mcpr" : tab == VIDEOS ? ".mp4" : ".png");
+    }
+
+    /** Deletes it and a video's thumbnail. */
+    public static void delete(int tab, Path path) throws IOException {
+        Files.deleteIfExists(path);
+        if (tab == VIDEOS) Files.deleteIfExists(path.resolveSibling(".thumbs").resolve(path.getFileName() + ".png"));
     }
 
     private void load() {
@@ -96,10 +115,9 @@ public class MediaScreen extends PanelScreen {
         viewing = -1;
         if (tab == SETTINGS) return;
         int gen = generation;
-        Path dir = dir();
-        String ext = recordings() ? ".mcpr" : tab == VIDEOS ? ".mp4" : ".png";
+        int t = tab;
         worker.execute(() -> {
-            List<Mcpr.Entry> list = Mcpr.list(dir, ext);
+            List<Mcpr.Entry> list = list(t);
             Minecraft.getInstance().execute(() -> {
                 if (gen == generation) entries = list;
             });
@@ -109,8 +127,7 @@ public class MediaScreen extends PanelScreen {
     private void delete(Mcpr.Entry e) {
         confirming = null;
         try {
-            Files.deleteIfExists(e.path());
-            if (tab == VIDEOS) Files.deleteIfExists(e.path().resolveSibling(".thumbs").resolve(e.name() + ".png"));
+            delete(tab, e.path());
             thumbs.invalidate(key(e));
             full.invalidate(key(e));
             if (entries != null) {
@@ -133,7 +150,12 @@ public class MediaScreen extends PanelScreen {
     }
 
     private boolean canWatch() {
-        return MediaBackend.supported() && !inWorld();
+        return canWatchNow();
+    }
+
+    /** Replays play outside a world, on versions with the replay viewer. */
+    public static boolean canWatchNow() {
+        return MediaBackend.supported() && Minecraft.getInstance().level == null;
     }
 
     private static String key(Mcpr.Entry e) {
@@ -141,11 +163,16 @@ public class MediaScreen extends PanelScreen {
     }
 
     private byte @Nullable [] thumbBytes(Mcpr.Entry e) throws IOException {
-        if (tab == VIDEOS) return MediaBackend.videoThumb(e.path());
-        return recordings() ? Mcpr.readThumb(e.path()) : Files.readAllBytes(e.path());
+        return thumbBytes(tab, e.path());
     }
 
-    private static String title(Mcpr.Entry e) {
+    /** A screenshot itself, or a video's or recording's thumbnail. */
+    public static byte @Nullable [] thumbBytes(int tab, Path path) throws IOException {
+        if (tab == VIDEOS) return MediaBackend.videoThumb(path);
+        return recordings(tab) ? Mcpr.readThumb(path) : Files.readAllBytes(path);
+    }
+
+    public static String title(Mcpr.Entry e) {
         String n = e.name();
         int dot = n.lastIndexOf('.');
         return dot > 0 ? n.substring(0, dot) : n;
@@ -156,11 +183,15 @@ public class MediaScreen extends PanelScreen {
     }
 
     private String info(Mcpr.Entry e) {
+        return info(tab, e);
+    }
+
+    public static String info(int tab, Mcpr.Entry e) {
         if (tab == VIDEOS) {
             String s = when(e.modified()) + " · " + Mcpr.size(e.size());
             return e.durationMs() > 0 ? Mcpr.duration(e.durationMs()) + " · " + s : s;
         }
-        if (!recordings()) return when(e.modified()) + " · " + Mcpr.size(e.size());
+        if (!recordings(tab)) return when(e.modified()) + " · " + Mcpr.size(e.size());
         String s = Mcpr.duration(e.durationMs());
         if (!e.server().isEmpty()) s += " · " + e.server();
         return s + " · " + Mcpr.size(e.size());
@@ -281,17 +312,34 @@ public class MediaScreen extends PanelScreen {
         c.unscissor();
         drawScrollbar(c);
 
-        String foot = note;
-        if (foot == null && recordings() && !MediaBackend.supported()) foot = "Replays need Minecraft 1.21.11 or newer.";
-        else if (foot == null && recordings() && inWorld()) foot = "Leave the world to watch a recording.";
-        else if (foot == null && tab == VIDEOS) foot = MediaBackend.videoStatus();
-        else if (foot == null && tab != SETTINGS) foot = MediaBackend.status();
+        String foot = note != null ? note : status(tab);
         if (foot != null) c.text(Theme.ellipsize(c, foot, listW), listX, py + ph - pad - 8, Theme.TEXT_MUTED, false);
 
         if (overlay) drawViewer(c, mouseX, mouseY);
     }
 
+    /** The line under a tab's grid: why replays can't play, or the recorder's state. */
+    public static @Nullable String status(int tab) {
+        if (recordings(tab) && !MediaBackend.supported()) return "Replays need Minecraft 1.21.11 or newer.";
+        if (recordings(tab) && Minecraft.getInstance().level != null) return "Leave the world to watch a recording.";
+        if (tab == VIDEOS) return MediaBackend.videoStatus();
+        return tab == SETTINGS ? null : MediaBackend.status();
+    }
+
     private void drawEmpty(Canvas c) {
+        String[] e = empty(tab);
+        String head = e[0], body = e[1];
+        int y = listY + 12;
+        Theme.label(c, head, listX + (listW - Theme.labelWidth(c, head, 1.5f)) / 2, y, Theme.LABEL_UP, Theme.LABEL_LO, 1.5f);
+        y += 20;
+        for (String line : wrap(c, body, Math.min(listW, 300))) {
+            c.text(line, listX + (listW - c.textWidth(line)) / 2, y, Theme.TEXT_MUTED, false);
+            y += 10;
+        }
+    }
+
+    /** {heading, how to make some} for a tab with nothing in it. */
+    public static String[] empty(int tab) {
         String head, body;
         switch (tab) {
             case VIDEOS -> {
@@ -315,13 +363,7 @@ public class MediaScreen extends PanelScreen {
                 body = "Press F2 in game.";
             }
         }
-        int y = listY + 12;
-        Theme.label(c, head, listX + (listW - Theme.labelWidth(c, head, 1.5f)) / 2, y, Theme.LABEL_UP, Theme.LABEL_LO, 1.5f);
-        y += 20;
-        for (String line : wrap(c, body, Math.min(listW, 300))) {
-            c.text(line, listX + (listW - c.textWidth(line)) / 2, y, Theme.TEXT_MUTED, false);
-            y += 10;
-        }
+        return new String[]{head, body};
     }
 
     private void drawTile(Canvas c, Mcpr.Entry e, int x, int y, int mx, int my) {
@@ -460,7 +502,7 @@ public class MediaScreen extends PanelScreen {
     // ---- settings -----------------------------------------------------------
 
     /** A settings row: a section heading, or a label with a line of help and its choices (none for a note). */
-    private record Row(boolean heading, String label, String desc, String[][] opts, String current, boolean enabled,
+    public record Row(boolean heading, String label, String desc, String[][] opts, String current, boolean enabled,
                        @Nullable Consumer<String> pick) {
         static Row section(String title) {
             return new Row(true, title, "", new String[0][], "", false, null);
@@ -500,7 +542,7 @@ public class MediaScreen extends PanelScreen {
         };
     }
 
-    private List<Row> rows() {
+    public static List<Row> rows() {
         DuskConfig cfg = DuskConfig.get();
         List<Row> rows = new ArrayList<>();
         boolean video = MediaBackend.videoSupported();

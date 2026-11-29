@@ -52,7 +52,7 @@ public class DuskSettingsScreen extends MenuScreen {
     private static final int MIN_COLS = 3, MODERN_MAX_COLS = 5;
 
     /** Modules added since the previous release, listed under the NEW tab. Update this set every release. */
-    private static final Set<String> NEW_IDS = new java.util.HashSet<>(java.util.Arrays.asList("behindyou", "nametags", "particles", "hitbox",
+    static final Set<String> NEW_IDS = new java.util.HashSet<>(java.util.Arrays.asList("behindyou", "nametags", "particles", "hitbox",
             "hungerinfo", "lookingat", "shieldtweaks", "freelook", "compactchat", "chattimestamps", "confirmdisconnect",
             "autoreconnect", "serverlag", "containerpreview", "chathistory", "freecam", "chatmacros",
             "stopwatch", "resourcepacks", "scoreboard", "bossbar", "tabping",
@@ -227,6 +227,23 @@ public class DuskSettingsScreen extends MenuScreen {
         pane.add(new LabelWidget(""), 6);
         page = Page.KEYS;
         search.setFocused(false);
+    }
+
+    /** Opens straight onto one entry (Preferences for Dusk+): going back leaves the window. */
+    static DuskSettingsScreen page(Screen parent, MenuFrame.Entry e) {
+        DuskSettingsScreen s = new DuskSettingsScreen(parent);
+        s.show(e);
+        s.direct = true;
+        return s;
+    }
+
+    static String tabName() {
+        return tab.name();
+    }
+
+    /** On the module list, not a module's settings or Preferences/Keybinds. */
+    boolean showsList() {
+        return page == Page.LIST && !direct;
     }
 
     /** Shows a sidebar entry this window holds: a module category, Keybinds or Preferences. */

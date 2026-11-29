@@ -6,6 +6,9 @@ import dev.dusk.client.compat.Compat;
 import dev.dusk.client.compat.Input;
 import dev.dusk.client.media.MediaScreen;
 import dev.dusk.client.module.Module;
+import dev.dusk.client.modules.render.Styles;
+import dev.dusk.client.styles.StyleLooks;
+import dev.dusk.client.styles.StylePacks;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import org.jetbrains.annotations.Nullable;
@@ -452,6 +455,318 @@ public final class DuskApi {
             out.add(new Object[]{q.id(), q.title(), count, done, q.coins(), q.done(), q.claimed()});
         }
         return out;
+    }
+
+    // ---- media -------------------------------------------------------------------------------
+    // Tabs are MediaScreen's: 0 screenshots, 1 videos, 2 clips, 3 replays. Files are named by their path.
+
+    /** Reads every file, so off the render thread: each {path, title, info line}, newest first. */
+    public static List<Object[]> media(int tab) {
+        List<Object[]> out = new ArrayList<>();
+        for (var e : MediaScreen.list(tab)) out.add(new Object[]{e.path().toString(), MediaScreen.title(e), MediaScreen.info(tab, e)});
+        return out;
+    }
+
+    /** A screenshot's bytes, or a video's or recording's thumbnail; null when there is none. */
+    public static byte @Nullable [] mediaImage(int tab, String path) {
+        try {
+            return MediaScreen.thumbBytes(tab, java.nio.file.Path.of(path));
+        } catch (java.io.IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** What happened, for the page's status line. */
+    public static String deleteMedia(int tab, String path) {
+        var p = java.nio.file.Path.of(path);
+        try {
+            MediaScreen.delete(tab, p);
+            return p.getFileName() + " deleted.";
+        } catch (java.io.IOException e) {
+            return "Could not delete " + p.getFileName() + ": " + e.getMessage();
+        }
+    }
+
+    public static void openMedia(String path) {
+        dev.dusk.client.media.Mcpr.openInOs(java.nio.file.Path.of(path));
+    }
+
+    public static void openMediaFolder(int tab) {
+        var dir = MediaScreen.dir(tab);
+        try {
+            java.nio.file.Files.createDirectories(dir);
+        } catch (java.io.IOException ignored) {
+        }
+        dev.dusk.client.media.Mcpr.openInOs(dir);
+    }
+
+    public static boolean canWatchMedia() {
+        return MediaScreen.canWatchNow();
+    }
+
+    /** Plays a clip or replay in the replay viewer; null once it opens, else why not. */
+    @Nullable
+    public static String watchMedia(String path) {
+        if (!MediaScreen.canWatchNow()) return "Leave the world to watch a recording.";
+        return dev.dusk.client.media.MediaBackend.watch(java.nio.file.Path.of(path));
+    }
+
+    /** The line under a tab's grid, or null. */
+    @Nullable
+    public static String mediaStatus(int tab) {
+        return MediaScreen.status(tab);
+    }
+
+    /** {heading, how to make some} for an empty tab. */
+    public static String[] mediaEmpty(int tab) {
+        return MediaScreen.empty(tab);
+    }
+
+    /** The recording settings, each {"section", "note" or "choice", label, help, String[][] {value, label} choices, current value, enabled}. */
+    public static List<Object[]> mediaSettings() {
+        List<Object[]> out = new ArrayList<>();
+        for (var r : MediaScreen.rows()) {
+            String kind = r.heading() ? "section" : r.pick() == null ? "note" : "choice";
+            out.add(new Object[]{kind, r.label(), r.desc(), r.opts(), r.current(), r.enabled()});
+        }
+        return out;
+    }
+
+    /** Picks a value for the setting at {@code index} in {@link #mediaSettings}. */
+    public static void setMediaSetting(int index, String value) {
+        var rows = MediaScreen.rows();
+        if (index < 0 || index >= rows.size()) return;
+        var r = rows.get(index);
+        if (!r.enabled() || r.pick() == null) return;
+        for (String[] o : r.opts()) {
+            if (o[0].equals(value)) {
+                r.pick().accept(value);
+                return;
+            }
+        }
+    }
+
+    // ---- styles -------------------------------------------------------------------------------
+    // StylesScreen's page: one pack a category, add-ons on top, a look a category, saved setups.
+    // The game's resources reload once, when Dusk+ leaves the page, as when StylesScreen closes.
+
+    private static volatile List<StylePacks.Style> styles = List.of();
+    private static String stylesBefore = "";
+    private static boolean stylesChanged;
+
+    /** The page opened: remembers the picks, so leaving reloads only when they changed. */
+    public static void stylesOpened() {
+        Styles m = Styles.active();
+        stylesBefore = m == null ? "" : m.signature();
+        stylesChanged = false;
+    }
+
+    /** The page closed: applies what changed, turning Styles on if it was off. */
+    public static void stylesClosed() {
+        Styles m = Styles.get();
+        if (!stylesChanged || m == null) return;
+        stylesChanged = false;
+        if (!m.enabled()) {
+            m.setEnabled(true); // turning it on applies the picks
+            save();
+        } else if (!m.signature().equals(stylesBefore)) {
+            StylePacks.apply();
+        }
+    }
+
+    private static void stylesEdited() {
+        save();
+        stylesChanged = true;
+    }
+
+    /** Reads the styles folder, so off the render thread. */
+    public static void scanStyles() {
+        List<StylePacks.Style> found = StylePacks.scan();
+        styles = found;
+        Minecraft.getInstance().execute(() -> {
+            Styles m = Styles.get();
+            if (m != null && m.dropStale(file -> {
+                var s = style(file);
+                return s == null ? null : s.categories();
+            })) stylesEdited();
+        });
+    }
+
+    @Nullable
+    private static StylePacks.Style style(@Nullable String file) {
+        if (file == null) return null;
+        for (var s : styles) if (s.file().equals(file)) return s;
+        return null;
+    }
+
+    /** Each category as {id, name, has a pick or look}; Other only with packs in it. */
+    public static List<Object[]> styleCategories() {
+        Styles m = Styles.get();
+        List<Object[]> out = new ArrayList<>();
+        for (var c : StylePacks.CATEGORIES) {
+            if (c.id().equals(StylePacks.OTHER) && styles.stream().noneMatch(s -> s.in(c.id()))) continue;
+            boolean set = m != null && (m.pick(c.id()) != null || m.look(c.id()) != null);
+            out.add(new Object[]{c.id(), c.name(), set});
+        }
+        return out;
+    }
+
+    /** A category's item picture from the game's own textures, or null for one drawn as a model. */
+    public static byte @Nullable [] styleCategoryIcon(String id) {
+        var c = StylePacks.category(id);
+        if (c == null) return null;
+        return itemTexture(c.icon().toString());
+    }
+
+    /**
+     * An item's picture from its mod's jar, by id: its item texture, else its block's, else (for stairs,
+     * slabs and the like) the block it is made of.
+     */
+    // shortcut: flat textures from the jars, so resource packs and model-only items (chest, shield) don't show; render items offscreen if people ask
+    static byte @Nullable [] itemTexture(String id) {
+        int colon = id.indexOf(':');
+        String ns = colon < 0 ? "minecraft" : id.substring(0, colon), name = id.substring(colon + 1);
+        String base = name.replaceFirst("_(stairs|slab|wall|fence_gate|fence|pressure_plate|button|carpet|pane)$", "");
+        for (String p : new String[]{"item/" + name, "block/" + name, "block/" + name + "_side", "block/" + name + "_front",
+                "block/" + name + "_top", "block/" + base, "block/" + base + "s", "block/" + base + "_planks", "block/" + base + "_block"}) {
+            try (var in = Minecraft.class.getClassLoader().getResourceAsStream("assets/" + ns + "/textures/" + p + ".png")) {
+                if (in != null) return in.readAllBytes();
+            } catch (java.io.IOException ignored) {
+            }
+        }
+        return null;
+    }
+
+    // ---- statistics -------------------------------------------------------------------------------
+
+    /** A Stats tab (0 general, 1 items, 2 mobs) as {name, id, mod, kind, int[] values, shown, is block, icon item id}. */
+    public static List<Object[]> stats(int tab, boolean rebuild) {
+        return DuskStatsScreen.pageRows(tab, rebuild);
+    }
+
+    /** The picture for an item id, or for a mob its spawn egg's; before 1.21.5 every egg shares one picture. */
+    public static byte @Nullable [] statIcon(String itemId) {
+        byte[] b = itemTexture(itemId);
+        return b != null || !itemId.endsWith("_spawn_egg") ? b : itemTexture("minecraft:spawn_egg");
+    }
+
+    /** A category's packs as {file, name, add-on, picked}, the main ones first; the list starts with Default {"", ...}. */
+    public static List<Object[]> styles(String category) {
+        Styles m = Styles.get();
+        List<Object[]> out = new ArrayList<>();
+        out.add(new Object[]{"", "Default", false, m == null || m.pick(category) == null});
+        for (boolean addons : new boolean[]{false, true}) {
+            for (var s : styles) {
+                if (!s.in(category) || s.addon() != addons) continue;
+                boolean on = m != null && (addons ? m.addonOn(s.file()) : s.file().equals(m.pick(category)));
+                out.add(new Object[]{s.file(), s.name(), addons, on});
+            }
+        }
+        return out;
+    }
+
+    /** A pack's own picture, or null. */
+    public static byte @Nullable [] styleIcon(String file) {
+        var s = style(file);
+        return s == null ? null : s.icon();
+    }
+
+    /** Picks {@code file} for {@code category} ("" for Default); an add-on turns on or off instead. */
+    public static void pickStyle(String category, String file) {
+        Styles m = Styles.get();
+        if (m == null) return;
+        var s = file.isEmpty() ? null : style(file);
+        if (s != null && s.addon()) m.setAddon(s.file(), !m.addonOn(s.file()));
+        else if (s == null && m.pick(category) == null) return;
+        else if (s != null && s.file().equals(m.pick(category))) return;
+        else m.setPick(category, s == null ? null : s.file());
+        stylesEdited();
+    }
+
+    /** The line beside the category's name. */
+    public static String styleStatus(String category) {
+        Styles m = Styles.get();
+        var pick = m == null ? null : style(m.pick(category));
+        if (stylesChanged) return "Shows when you leave this page";
+        if (m != null && !m.enabled()) return "Styles is off; picking one turns it on";
+        return pick != null ? "Using " + pick.name() : "Using the default look";
+    }
+
+    /** The looks as {id, name, swatch ARGB}: its own colours ("") first, then the presets. */
+    public static List<Object[]> styleLooks() {
+        List<Object[]> out = new ArrayList<>();
+        out.add(new Object[]{"", "Its own colours", 0});
+        for (var l : StyleLooks.PRESETS) out.add(new Object[]{l.id(), l.name(), l.swatch()});
+        return out;
+    }
+
+    /** The category's look: "" for none, a preset id, or "#RRGGBB". */
+    public static String styleLook(String category) {
+        Styles m = Styles.get();
+        String id = m == null ? null : m.look(category);
+        return id == null ? "" : id;
+    }
+
+    /** Sets the look: "" for none, a preset id, or "#RRGGBB" for any colour. */
+    public static void setStyleLook(String category, String id) {
+        Styles m = Styles.get();
+        if (m == null || id.equals(styleLook(category))) return;
+        if (!id.isEmpty() && StyleLooks.byId(id) == null) return;
+        m.setLook(category, id.isEmpty() ? null : id.startsWith("#") ? id.toUpperCase(java.util.Locale.ROOT) : id);
+        stylesEdited();
+    }
+
+    /** The crystal see-through setting's value, or null where it doesn't apply. */
+    @Nullable
+    public static String styleSeeThrough(String category) {
+        Styles m = Styles.get();
+        return category.equals("crystal") && Styles.crystalHooked && m != null ? m.seeThrough() : null;
+    }
+
+    public static void cycleStyleSeeThrough() {
+        Styles m = Styles.get();
+        if (m == null) return;
+        m.cycleSeeThrough();
+        save();
+    }
+
+    public static List<String> styleSetups() {
+        Styles m = Styles.get();
+        return m == null ? List.of() : m.setupNames();
+    }
+
+    /** Saves every pick and look as "Setup N"; its name. */
+    @Nullable
+    public static String saveStyleSetup() {
+        Styles m = Styles.get();
+        if (m == null) return null;
+        var names = m.setupNames();
+        int n = names.size() + 1;
+        while (names.contains("Setup " + n)) n++;
+        m.saveSetup("Setup " + n);
+        save();
+        return "Setup " + n;
+    }
+
+    public static void useStyleSetup(String name) {
+        Styles m = Styles.get();
+        if (m != null && m.loadSetup(name)) stylesEdited();
+    }
+
+    public static void deleteStyleSetup(String name) {
+        Styles m = Styles.get();
+        if (m == null) return;
+        m.deleteSetup(name);
+        save();
+    }
+
+    public static void openStylesFolder() {
+        var dir = StylePacks.folder();
+        try {
+            java.nio.file.Files.createDirectories(dir);
+        } catch (java.io.IOException ignored) {
+        }
+        PackBrowserScreen.openFolder(dir);
     }
 
     // ---- pages Dusk+ draws itself ------------------------------------------------------------
