@@ -26,7 +26,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class RenderManagerMixin {
     // A FIELD redirect always passes the owner instance, even when the owner
     // is the target class itself. The original value comes from the getter.
-    @Redirect(method = "render",
+    @Redirect(method = "render(Lnet/minecraft/entity/Entity;DDDFFZ)Z",
             at = @At(value = "FIELD", target = "Lnet/minecraft/client/render/entity/EntityRenderDispatcher;renderHitboxes:Z",
                     opcode = Opcodes.GETFIELD),
             require = 0)

@@ -25,13 +25,13 @@ import java.nio.FloatBuffer;
  */
 @Mixin(LivingEntityRenderer.class)
 public abstract class RendererLivingEntityMixin {
-    @Inject(method = "renderNameTag", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "renderNameTag(Lnet/minecraft/entity/living/LivingEntity;DDD)V", at = @At("HEAD"), cancellable = true)
     private void dusk$nametags(LivingEntity entity, double x, double y, double z, CallbackInfo ci) {
         if (Nametags.handling()) ci.cancel();
     }
 
     // setBrightness returns boolean in 1.8.9, so the callback is Returnable.
-    @Inject(method = "setupOverlayColor", at = @At("HEAD"), require = 0)
+    @Inject(method = "setupOverlayColor(Lnet/minecraft/entity/living/LivingEntity;FZ)Z", at = @At("HEAD"), require = 0)
     private void dusk$tintPrepare(LivingEntity entity, float partialTicks, boolean combineTextures,
                                   CallbackInfoReturnable<Boolean> cir) {
         DamageTint.prepare(entity);
@@ -40,25 +40,25 @@ public abstract class RendererLivingEntityMixin {
     // setBrightness puts its hurt-branch constants first (ordinals 0-3); the
     // else-branch values follow (4-7). require = 0 so an OptiFine reorder
     // falls back to vanilla red rather than crashing.
-    @Redirect(method = "setupOverlayColor", at = @At(value = "INVOKE", ordinal = 0,
+    @Redirect(method = "setupOverlayColor(Lnet/minecraft/entity/living/LivingEntity;FZ)Z", at = @At(value = "INVOKE", ordinal = 0,
             target = "Ljava/nio/FloatBuffer;put(F)Ljava/nio/FloatBuffer;"), require = 0)
     private FloatBuffer dusk$tintR(FloatBuffer buffer, float value) {
         return buffer.put(DamageTint.red(value));
     }
 
-    @Redirect(method = "setupOverlayColor", at = @At(value = "INVOKE", ordinal = 1,
+    @Redirect(method = "setupOverlayColor(Lnet/minecraft/entity/living/LivingEntity;FZ)Z", at = @At(value = "INVOKE", ordinal = 1,
             target = "Ljava/nio/FloatBuffer;put(F)Ljava/nio/FloatBuffer;"), require = 0)
     private FloatBuffer dusk$tintG(FloatBuffer buffer, float value) {
         return buffer.put(DamageTint.green(value));
     }
 
-    @Redirect(method = "setupOverlayColor", at = @At(value = "INVOKE", ordinal = 2,
+    @Redirect(method = "setupOverlayColor(Lnet/minecraft/entity/living/LivingEntity;FZ)Z", at = @At(value = "INVOKE", ordinal = 2,
             target = "Ljava/nio/FloatBuffer;put(F)Ljava/nio/FloatBuffer;"), require = 0)
     private FloatBuffer dusk$tintB(FloatBuffer buffer, float value) {
         return buffer.put(DamageTint.blue(value));
     }
 
-    @Redirect(method = "setupOverlayColor", at = @At(value = "INVOKE", ordinal = 3,
+    @Redirect(method = "setupOverlayColor(Lnet/minecraft/entity/living/LivingEntity;FZ)Z", at = @At(value = "INVOKE", ordinal = 3,
             target = "Ljava/nio/FloatBuffer;put(F)Ljava/nio/FloatBuffer;"), require = 0)
     private FloatBuffer dusk$tintMix(FloatBuffer buffer, float value) {
         return buffer.put(DamageTint.mix(value));

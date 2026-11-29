@@ -30,14 +30,14 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(GameRenderer.class)
 public abstract class EntityRendererMixin {
-    @Inject(method = "render", at = @At(value = "INVOKE",
+    @Inject(method = "render(FJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/Mouse;tick()V"), require = 0)
     private void dusk$beforeMouseRead(float partialTicks, long nanoTime, CallbackInfo ci) {
         LowInputLag.beforeMouseRead();
     }
 
     /** The world is drawn and the HUD isn't yet: where a video without the HUD is taken. */
-    @Inject(method = "render", at = @At(value = "INVOKE_STRING",
+    @Inject(method = "render(FJ)V", at = @At(value = "INVOKE_STRING",
             target = "Lnet/minecraft/util/profiler/Profiler;swap(Ljava/lang/String;)V", args = "ldc=gui"), require = 0)
     private void dusk$worldDone(float partialTicks, long nanoTime, CallbackInfo ci) {
         try {
@@ -50,13 +50,13 @@ public abstract class EntityRendererMixin {
     // A FIELD redirect replaces the read: the handler takes the owner (when it
     // isn't the target class itself) and returns the value — there is no
     // "original value" argument. The original is read from the owner here.
-    @Redirect(method = "render", at = @At(value = "FIELD",
+    @Redirect(method = "render(FJ)V", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/Mouse;x:I", opcode = Opcodes.GETFIELD), require = 0)
     private int dusk$mouseX(net.minecraft.client.Mouse helper) {
         return Math.round(helper.x * (float) Zoom.mouseFactor());
     }
 
-    @Redirect(method = "render", at = @At(value = "FIELD",
+    @Redirect(method = "render(FJ)V", at = @At(value = "FIELD",
             target = "Lnet/minecraft/client/Mouse;y:I", opcode = Opcodes.GETFIELD), require = 0)
     private int dusk$mouseY(net.minecraft.client.Mouse helper) {
         return Math.round(helper.y * (float) Zoom.mouseFactor());
@@ -79,13 +79,13 @@ public abstract class EntityRendererMixin {
     }
 
     /** Retina: the GUI mouse position handed to the open screen, in pixels like Minecraft's size. */
-    @Redirect(method = "render", at = @At(value = "INVOKE",
+    @Redirect(method = "render(FJ)V", at = @At(value = "INVOKE",
             target = "Lorg/lwjgl/input/Mouse;getX()I"), require = 0)
     private int dusk$guiMouseX() {
         return dev.dusk.client.util.HiDpi.mouse(org.lwjgl.input.Mouse.getX());
     }
 
-    @Redirect(method = "render", at = @At(value = "INVOKE",
+    @Redirect(method = "render(FJ)V", at = @At(value = "INVOKE",
             target = "Lorg/lwjgl/input/Mouse;getY()I"), require = 0)
     private int dusk$guiMouseY() {
         return dev.dusk.client.util.HiDpi.mouse(org.lwjgl.input.Mouse.getY());
@@ -113,7 +113,7 @@ public abstract class EntityRendererMixin {
     }
 
     /** The first entity pass, before the world is drawn: copy depth and colour for the velocity blur. */
-    @Inject(method = "render", at = @At(value = "INVOKE", ordinal = 0,
+    @Inject(method = "render(IFJ)V", at = @At(value = "INVOKE", ordinal = 0,
             target = "Lnet/minecraft/client/render/world/WorldRenderer;renderEntities(Lnet/minecraft/entity/Entity;Lnet/minecraft/client/render/Culler;F)V"), require = 0)
     private void dusk$blurPrePass(int pass, float partialTicks, long finishTimeNano, CallbackInfo ci) {
         MotionBlurRenderer.prePass(partialTicks);
@@ -122,7 +122,7 @@ public abstract class EntityRendererMixin {
     /* ── Freelook / Freecam ── */
 
     /** The mouse turn (both the smooth-camera and the normal call): the camera's while one owns it. */
-    @Redirect(method = "render", at = @At(value = "INVOKE",
+    @Redirect(method = "render(FJ)V", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/entity/living/player/LocalClientPlayerEntity;updateLocalPlayerCamera(FF)V"), require = 0)
     private void dusk$turn(LocalClientPlayerEntity player, float dYaw, float dPitch) {
         Freecam freecam = Freecam.active();

@@ -1,18 +1,16 @@
 package dev.dusk.client.media;
 
+import dev.dusk.client.util.GlFence;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.ARBFramebufferObject;
-import org.lwjgl.opengl.ARBSync;
 import org.lwjgl.opengl.ContextCapabilities;
 import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
-import org.lwjgl.opengl.GL32;
 import org.lwjgl.opengl.GLContext;
-import org.lwjgl.opengl.GLSync;
 
 import java.nio.ByteBuffer;
 
@@ -36,11 +34,12 @@ final class FrameGrab {
 
     private final int srcW, srcH, w, h, bytes;
     private final int scaleMode;
-    private final boolean fences, fences32;
+    private final boolean fences;
     private final int[] pbo = new int[RING];
     private final long[] slots = new long[RING];
     private final int[] age = new int[RING];
-    private final GLSync[] fence = new GLSync[RING];
+    /** GlFence handles: Pylon's are longs, LWJGL 2's GLSync objects. */
+    private final Object[] fence = new Object[RING];
     private int head, count;
     private ByteBuffer mapped;
     private int halfFbo, halfRb, halfW, halfH, outFbo, outRb;
@@ -75,8 +74,7 @@ final class FrameGrab {
         boolean scaled = w != (srcW & ~1) || h != (srcH & ~1);
         this.scaleMode = scaled ? scaleMode(caps) : NONE;
         this.failed = scaled && scaleMode == NONE;
-        this.fences32 = caps.OpenGL32;
-        this.fences = caps.OpenGL32 || caps.GL_ARB_sync;
+        this.fences = GlFence.supported();
     }
 
     /** True once this grabber can't make frames; the session is then restarted without it. */
@@ -126,8 +124,7 @@ final class FrameGrab {
         }
 
         if (fences) {
-            fence[i] = fences32 ? GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
-                    : ARBSync.glFenceSync(ARBSync.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            fence[i] = GlFence.fence();
         }
         slots[i] = slot;
         age[i] = 0;
@@ -160,20 +157,18 @@ final class FrameGrab {
     }
 
     private boolean ready(int i) {
-        GLSync f = fence[i];
+        Object f = fence[i];
         // without fences, or with one that never signals, a readback this old is done or as good as
         if (f == null) return age[i] >= 2;
         if (age[i] >= 4) return true;
-        int r = fences32 ? GL32.glClientWaitSync(f, 0, 0L) : ARBSync.glClientWaitSync(f, 0, 0L);
-        return r == GL32.GL_ALREADY_SIGNALED || r == GL32.GL_CONDITION_SATISFIED;
+        return GlFence.signaled(f);
     }
 
     private void deleteFence(int i) {
-        GLSync f = fence[i];
+        Object f = fence[i];
         if (f == null) return;
         fence[i] = null;
-        if (fences32) GL32.glDeleteSync(f);
-        else ARBSync.glDeleteSync(f);
+        GlFence.delete(f);
     }
 
     // ---- GPU shrink ----------------------------------------------------------------------

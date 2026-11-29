@@ -2,12 +2,8 @@ package dev.dusk.client.modules.misc;
 
 import dev.dusk.client.module.Category;
 import dev.dusk.client.module.Module;
+import dev.dusk.client.util.GlFence;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.opengl.ARBSync;
-import org.lwjgl.opengl.ContextCapabilities;
-import org.lwjgl.opengl.GLSync;
-import org.lwjgl.opengl.GL32;
-import org.lwjgl.opengl.GLContext;
 
 /**
  * Shortens the time between moving the mouse and that turn being drawn, on a
@@ -27,9 +23,8 @@ public class LowInputLag extends Module {
     private static final long MAX_WAIT_NANOS = 50_000_000L;
 
     private static LowInputLag instance;
-    /** The previous frame's GL sync object, null for none. Main thread only. */
-    private static GLSync sync;
-    private static Boolean fenceSupported;
+    /** The previous frame's GL fence (see GlFence), null for none. Main thread only. */
+    private static Object sync;
 
     public LowInputLag() {
         super("lowinputlag", "Low Input Lag", Category.MISC,
@@ -44,53 +39,30 @@ public class LowInputLag extends Module {
         return System.getProperty("os.name", "").toLowerCase().contains("mac");
     }
 
-    private static boolean fences() {
-        if (fenceSupported == null) {
-            try {
-                ContextCapabilities caps = GLContext.getCapabilities();
-                fenceSupported = caps != null && (caps.OpenGL32 || caps.GL_ARB_sync);
-            } catch (Exception e) {
-                fenceSupported = false;
-            }
-        }
-        return fenceSupported;
-    }
-
     private static boolean steering() {
         LowInputLag m = instance;
         Minecraft mc = Minecraft.getInstance();
         return m != null && m.enabled() && mc.world != null && mc.focused;
     }
 
-    private static GLSync fence() {
-        ContextCapabilities caps = GLContext.getCapabilities();
-        return caps.OpenGL32 ? GL32.glFenceSync(GL32.GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
-                : ARBSync.glFenceSync(ARBSync.GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
-    }
-
     /** Right before the frame turns the camera with the accumulated mouse motion. */
     public static void beforeMouseRead() {
         if (sync == null) return;
-        GLSync s = sync;
+        Object s = sync;
         sync = null;
         try {
             if (steering()) {
-                ContextCapabilities caps = GLContext.getCapabilities();
-                int flags = caps.OpenGL32 ? GL32.GL_SYNC_FLUSH_COMMANDS_BIT
-                        : ARBSync.GL_SYNC_FLUSH_COMMANDS_BIT;
                 long before = System.nanoTime();
-                if (caps.OpenGL32) GL32.glClientWaitSync(s, flags, MAX_WAIT_NANOS);
-                else ARBSync.glClientWaitSync(s, flags, MAX_WAIT_NANOS);
+                GlFence.clientWait(s, GlFence.FLUSH_COMMANDS_BIT, MAX_WAIT_NANOS);
                 dev.dusk.client.util.PerfLog.gpuWait(System.nanoTime() - before);
             }
         } finally {
-            if (GLContext.getCapabilities().OpenGL32) GL32.glDeleteSync(s);
-            else ARBSync.glDeleteSync(s);
+            GlFence.delete(s);
         }
     }
 
     /** The end of each frame: everything it drew is now behind this sync. */
     public static void frameEnd() {
-        if (sync == null && steering() && fences()) sync = fence();
+        if (sync == null && steering() && GlFence.supported()) sync = GlFence.fence();
     }
 }

@@ -49,8 +49,11 @@ public abstract class MinecraftMixin {
         ci.cancel();
     }
 
-    /** Vanilla ignores resizes while fullscreen; macOS fullscreen is just a bigger window, so keep them. */
-    @Redirect(method = "updateWindow",
+    /**
+     * Vanilla ignores resizes while fullscreen; macOS fullscreen is just a bigger window, so keep them.
+     * Optional: Pylon already rewrites this field read to a constant false before mixins run.
+     */
+    @Redirect(method = "updateWindow", require = 0,
             at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;fullscreen:Z", opcode = org.objectweb.asm.Opcodes.GETFIELD))
     private boolean dusk$macResize(Minecraft self) {
         return !MacFullscreen.active() && fullscreen;
