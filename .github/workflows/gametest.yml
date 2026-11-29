@@ -5,6 +5,7 @@
 #
 # perf=true runs a benchmark instead (26.2 by default, see the perf job):
 # gh workflow run gametest -r <branch> -f perf=true
+# launcher=true runs the launcher's Rust tests instead (no release job runs them).
 name: gametest
 
 on:
@@ -26,12 +27,16 @@ on:
       base_release:
         description: Release whose Dusk+ is the baseline (default the latest)
         default: ''
+      launcher:
+        description: Run the launcher's Rust tests instead
+        type: boolean
+        default: false
   push:
     branches: ['gametest/**']
 
 jobs:
   client-gametest:
-    if: ${{ !inputs.perf }}
+    if: ${{ !inputs.perf && !inputs.launcher }}
     runs-on: ubuntu-latest
     steps:
       - name: Pick the version
@@ -198,3 +203,28 @@ jobs:
           name: perf-${{ env.MC }}
           path: perf/results
           if-no-files-found: ignore
+
+  launcher-tests:
+    if: ${{ inputs.launcher }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux webkit + appindicator deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+      # tauri's build wants the bundled resources and the built frontend to
+      # exist; the tests need neither, so stand-ins do
+      - name: Stand-ins for the frontend and the bundled jars
+        working-directory: launcher
+        run: |
+          mkdir -p dist src-tauri/resources
+          [ -f dist/index.html ] || echo '<!doctype html><title>test</title>' > dist/index.html
+          touch src-tauri/resources/.keep
+      - name: cargo test
+        working-directory: launcher
+        run: cargo test --workspace --locked
