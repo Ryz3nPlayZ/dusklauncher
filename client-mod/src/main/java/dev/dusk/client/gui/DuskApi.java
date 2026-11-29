@@ -1,7 +1,9 @@
 package dev.dusk.client.gui;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import dev.dusk.client.DuskClient;
 import dev.dusk.client.compat.Compat;
+import dev.dusk.client.compat.Input;
 import dev.dusk.client.media.MediaScreen;
 import dev.dusk.client.module.Module;
 import net.minecraft.client.Minecraft;
@@ -100,6 +102,86 @@ public final class DuskApi {
         return null;
     }
 
+    // ---- module toggle keys ----------------------------------------------------------------
+
+    /** Every module's toggle key, each {id, "Toggle name", key name ("key.keyboard.r") or "", label}. */
+    public static List<String[]> toggleKeys() {
+        List<String[]> out = new ArrayList<>();
+        for (String id : modules()) {
+            Module m = find(id);
+            var toggle = m.toggleKey();
+            String key = toggle.bound() ? Input.KEYBOARD.getOrCreate(toggle.get()).getName() : "";
+            out.add(new String[]{id, "Toggle " + m.name(), key, toggle.keyName()});
+        }
+        return out;
+    }
+
+    /** Binds a module's toggle key by name; false for a key a toggle can't hold (a mouse button). */
+    public static boolean setToggleKey(String id, String keyName) {
+        Module m = find(id);
+        if (m == null) return false;
+        InputConstants.Key key;
+        try {
+            key = InputConstants.getKey(keyName);
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        if (key.getType() != Input.KEYBOARD) return false;
+        m.toggleKey().set(key.getValue());
+        MenuScreen.saveModules();
+        return true;
+    }
+
+    public static void resetToggleKey(String id) {
+        Module m = find(id);
+        if (m == null) return;
+        m.toggleKey().reset();
+        MenuScreen.saveModules();
+    }
+
+    public static void clearToggleKey(String id) {
+        Module m = find(id);
+        if (m == null) return;
+        m.toggleKey().set(Input.UNKNOWN);
+        MenuScreen.saveModules();
+    }
+
+    // ---- packs (Modrinth) --------------------------------------------------------------------
+    // Both block on the network, so Dusk+ calls them off the game thread.
+
+    /**
+     * One page of Modrinth resource packs or shaders for this version: {total hits, rows}, each row
+     * {id, title, author, description, downloads, icon url or ""}. Throws when Modrinth can't be reached.
+     */
+    public static Object[] packSearch(boolean shaders, String query, int offset) throws java.io.IOException {
+        PackBrowserScreen.Page page = PackBrowserScreen.search(shaders, query.trim(), offset);
+        List<String[]> rows = new ArrayList<>();
+        for (PackBrowserScreen.Hit h : page.hits()) {
+            rows.add(new String[]{h.id(), h.title(), h.author(), h.description(), Long.toString(h.downloads()), h.icon() == null ? "" : h.icon()});
+        }
+        return new Object[]{page.total(), rows};
+    }
+
+    /** Installs a pack's newest file for this version; null when it worked, else why it didn't. */
+    @Nullable
+    public static String packInstall(boolean shaders, String id) {
+        return PackBrowserScreen.install(shaders, id);
+    }
+
+    /** Shaders need Iris to do anything. */
+    public static boolean irisLoaded() {
+        return net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("iris");
+    }
+
+    public static void openPackFolder(boolean shaders) {
+        java.nio.file.Path dir = PackBrowserScreen.folder(shaders);
+        try {
+            java.nio.file.Files.createDirectories(dir);
+        } catch (java.io.IOException ignored) {
+        }
+        PackBrowserScreen.openFolder(dir);
+    }
+
     // ---- pages -------------------------------------------------------------------------------
 
     /** Every sidebar entry in order, each {section, entry, label, "world" or ""}. */
@@ -173,6 +255,31 @@ public final class DuskApi {
     @Nullable
     public static Object parentOf(@Nullable Object screen) {
         return screen instanceof MenuScreen m ? m.parent : null;
+    }
+
+    // ---- pages Dusk+ draws itself ------------------------------------------------------------
+
+    private static volatile java.util.Set<String> drawn = java.util.Set.of();
+    @Nullable
+    private static volatile String wanted;
+
+    /** Dusk+ names the sidebar entries it draws in its own window, so Dusk's pages hand them over. */
+    public static void setDrawn(List<String> entries) {
+        drawn = java.util.Set.copyOf(entries);
+    }
+
+    static boolean drawnByDuskPlus(MenuFrame.Entry to) {
+        if (!drawn.contains(to.name())) return false;
+        wanted = to.name();
+        return true;
+    }
+
+    /** The entry a Dusk page asked Dusk+'s window to show, once. */
+    @Nullable
+    public static String takeWanted() {
+        String out = wanted;
+        wanted = null;
+        return out;
     }
 
     /** The key that opens and closes the menu (Right Shift unless rebound). */

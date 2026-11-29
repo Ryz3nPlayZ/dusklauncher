@@ -274,6 +274,14 @@ public final class MenuFrame {
             if (hub == null && m instanceof DuskSettingsScreen d) hub = d;
             root = m.parent;
         }
+        // Dusk+ draws this page in its own window: show the module window, which Dusk+ swaps for it
+        if (DuskApi.drawnByDuskPlus(to)) {
+            from.beforeClose();
+            if (hub == null) hub = new DuskSettingsScreen(root);
+            hub.show(Entry.valueOf(DuskSettingsScreen.tabName()));
+            Compat.setScreen(mc, hub);
+            return;
+        }
         // Keybinds opens on the drawn keyboard; its LIST tool comes back here from it
         if (to == Entry.KEYBINDS && !(from instanceof KeyboardScreen)) {
             if (to == current && from != hub) return;

@@ -18,7 +18,7 @@ internal object DuskRoutes {
         if (!DuskMenu.present || !DuskMenu.isModuleWindow(screen)) return null
         val parent = DuskMenu.parentOf(screen) as? Screen
         // a page's back button: return to the menu it was opened from instead of stacking a new one
-        if (parent is DuskMenuScreen) return Routed.show(parent)
+        if (parent is DuskMenuScreen) return Routed.show(parent.also { it.open(DuskMenu.takeWanted()) })
         return Routed.show(DuskMenuScreen(parent))
     }
 }

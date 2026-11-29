@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mojang.blaze3d.platform.InputConstants
 //? if > 1.8.9 {
 import net.minecraft.client.gui.screens.Screen
 //?} else {
@@ -65,12 +67,19 @@ import org.polyfrost.polyplus.client.dusk.DuskModules
 import org.polyfrost.polyplus.client.gui.SOCIAL_ASSETS
 import org.polyfrost.polyplus.client.gui.SocialWindowScrim
 import org.polyfrost.polyplus.client.gui.ThemedIcon
+import org.polyfrost.polyplus.client.gui.gamesocial.SocialWindow
+import org.polyfrost.polyplus.client.gui.gamesocial.SocialWindowState
 import org.polyfrost.polyplus.client.gui.lobbyshell.BackButton
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyIcon
 import org.polyfrost.polyplus.client.gui.lobbyshell.PageTitle
 import org.polyfrost.polyplus.client.gui.screens.ScreenRouter
 import org.polyfrost.polyplus.client.gui.screens.ShellScreen
 import org.polyfrost.polyplus.client.gui.screens.rememberReveal
+import org.polyfrost.polyplus.client.gui.screens.settings.InputPageScroll
+import org.polyfrost.polyplus.client.gui.screens.settings.KeyBindsKeymap
+import org.polyfrost.polyplus.client.gui.screens.settings.KeyBindsSection
+import org.polyfrost.polyplus.client.gui.screens.settings.KeyBindsState
+import org.polyfrost.polyplus.client.gui.screens.settings.rememberRefresh
 import org.polyfrost.polyplus.client.gui.screens.shellSurface
 import org.polyfrost.polyplus.client.utils.ClientPlatform
 
@@ -88,6 +97,9 @@ private val GridGap = 10.dp
 
 private val MODULE_ENTRIES = listOf("ALL", "NEW", "HUD", "RENDER", "MOVEMENT", "UTILITY")
 private val CATEGORY_ORDER = listOf("HUD", "RENDER", "MOVEMENT", "UTILITY")
+
+// Dusk pages drawn here; the rest still open Dusk's own screen
+private val IN_WINDOW = listOf("FRIENDS", "PACKS", "KEYBINDS")
 
 private fun iconOf(entry: String): String = when (entry) {
     "ALL" -> "dots-grid"
@@ -112,8 +124,8 @@ private fun iconOf(entry: String): String = when (entry) {
 
 /**
  * Dusk's menu drawn by Dusk+: Dusk's sidebar, sections and modules in a OneClient-style window
- * at Dusk's proportions. Modules are listed and edited here; every other sidebar entry opens
- * Dusk's own page, whose back button returns to this window.
+ * at Dusk's proportions. Modules, Friends, Packs and Keybinds are shown here; every other sidebar
+ * entry opens Dusk's own page, whose back button returns to this window.
  */
 class DuskMenuScreen(parent: Screen?) : ShellScreen(ScreenRouter.fallbackShell(), parent) {
     override val title: String get() = "Dusk Client"
@@ -127,8 +139,30 @@ class DuskMenuScreen(parent: Screen?) : ShellScreen(ScreenRouter.fallbackShell()
     /** Bumped after a switch flips, so cards re-read the module's state from Dusk. */
     internal var revision by mutableIntStateOf(0)
 
+    /** The Friends page's window while it's shown, for its Esc and Enter. */
+    internal var social: SocialWindowState? = null
+
+    override fun handleKeyPressed(key: Int, modifiers: Int): Boolean {
+        val window = social?.takeIf { entry == "FRIENDS" && module == null }
+        val handled = when (key) {
+            InputConstants.KEY_ESCAPE -> window?.escape() == true
+            InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> window?.enter() == true
+            else -> false
+        }
+        return handled || super.handleKeyPressed(key, modifiers)
+    }
+
     init {
         DuskMenuKeys.install()
+        DuskMenu.setDrawn(IN_WINDOW)
+    }
+
+    /** Shows [wanted] when one of Dusk's pages sent its sidebar click here. */
+    internal fun open(wanted: String?) {
+        if (wanted == null || (wanted !in MODULE_ENTRIES && wanted !in IN_WINDOW)) return
+        entry = wanted
+        module = null
+        query = ""
     }
 
     @Composable
@@ -137,6 +171,7 @@ class DuskMenuScreen(parent: Screen?) : ShellScreen(ScreenRouter.fallbackShell()
     }
 
     private fun startEntry(): String {
+        DuskMenu.takeWanted()?.let { if (it in IN_WINDOW) return it }
         val last = DuskMenu.lastTab()
         return when {
             last == "MISC" -> "UTILITY"
@@ -176,10 +211,12 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
             Divider(vertical = true)
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val open = screen.module
-                if (open != null) {
-                    key(open) { ModulePage(screen, open) }
-                } else {
-                    ModuleGrid(screen)
+                when {
+                    open != null -> key(open) { ModulePage(screen, open) }
+                    screen.entry == "FRIENDS" -> FriendsPage(screen)
+                    screen.entry == "PACKS" -> DuskPacksPage { PageHeader(screen, "Packs") }
+                    screen.entry == "KEYBINDS" -> KeybindsPage(screen)
+                    else -> ModuleGrid(screen)
                 }
             }
         }
@@ -203,7 +240,7 @@ private fun Rail(screen: DuskMenuScreen, modifier: Modifier) {
                         contentPadding = PaddingValues(0.dp),
                     )
                     members.forEach { page ->
-                        val local = page.entry in MODULE_ENTRIES
+                        val local = page.entry in MODULE_ENTRIES || page.entry in IN_WINDOW
                         val active = local && screen.entry == page.entry && screen.module == null && screen.query.isBlank()
                         RailRow(page.label, iconOf(page.entry), active, external = !local) {
                             if (local) {
@@ -425,6 +462,39 @@ private fun ModulePage(screen: DuskMenuScreen, id: String) {
                 CompositionLocalProvider(LocalShell provides shell) {
                     ConfigScreen(tree, pageKey = "dusk-menu/$id")
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageHeader(screen: DuskMenuScreen, title: String) {
+    Row(Modifier.fillMaxWidth().height(HeaderHeight), verticalAlignment = Alignment.CenterVertically) {
+        PageTitle(title, Modifier.weight(1f))
+        CloseButton(screen)
+    }
+}
+
+@Composable
+private fun FriendsPage(screen: DuskMenuScreen) {
+    val window = remember { SocialWindowState(screen, false) }
+    DisposableEffect(window) {
+        screen.social = window
+        onDispose { if (screen.social === window) screen.social = null }
+    }
+    SocialWindow(window, screen::back, embedded = true)
+}
+
+@Composable
+private fun KeybindsPage(screen: DuskMenuScreen) {
+    val refresh = rememberRefresh()
+    val keys = remember { KeyBindsState() }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader(screen, "Keybinds")
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            InputPageScroll {
+                KeyBindsKeymap(keys, refresh)
+                KeyBindsSection(keys, refresh)
             }
         }
     }

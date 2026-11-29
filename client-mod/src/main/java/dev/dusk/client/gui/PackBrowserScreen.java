@@ -40,7 +40,7 @@ public class PackBrowserScreen extends PanelScreen {
     private static final String[] TABS = {"RESOURCE PACKS", "SHADERS"};
     private static final int PAGE = 20, ROW_GAP = 4, SEARCH_DELAY_MS = 350;
 
-    private record Hit(String id, String title, String author, String description, long downloads, @Nullable String icon) {}
+    record Hit(String id, String title, String author, String description, long downloads, @Nullable String icon) {}
 
     private enum Install { NONE, BUSY, DONE, FAILED }
 
@@ -69,8 +69,7 @@ public class PackBrowserScreen extends PanelScreen {
     public PackBrowserScreen(@Nullable Screen parent, int tab) {
         super(Component.literal("Browse packs"), parent);
         this.tab = tab;
-        this.mcVersion = FabricLoader.getInstance().getModContainer("minecraft")
-                .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
+        this.mcVersion = mcVersion();
         this.irisLoaded = FabricLoader.getInstance().isModLoaded("iris");
         this.search = new TextFieldWidget(() -> "", q -> {
             query = q.trim();
@@ -81,12 +80,8 @@ public class PackBrowserScreen extends PanelScreen {
 
     // ---- data ---------------------------------------------------------------
 
-    private String projectType() {
-        return tab == SHADERS ? "shader" : "resourcepack";
-    }
-
     private Path folder() {
-        return Minecraft.getInstance().gameDirectory.toPath().resolve(tab == SHADERS ? "shaderpacks" : "resourcepacks");
+        return folder(tab == SHADERS);
     }
 
     private void fetch(boolean reset) {
@@ -100,36 +95,26 @@ public class PackBrowserScreen extends PanelScreen {
         loading = true;
         error = null;
         int gen = generation, offset = hits.size();
-        String facets = "[[\"project_type:" + projectType() + "\"]" + (mcVersion.isEmpty() ? "" : ",[\"versions:" + mcVersion + "\"]") + "]";
-        String url = API + "/search?query=" + enc(query) + "&facets=" + enc(facets) + "&limit=" + PAGE + "&offset=" + offset
-                + "&index=" + (query.isEmpty() ? "downloads" : "relevance");
+        boolean shaders = tab == SHADERS;
+        String q = query;
         worker.execute(() -> {
-            List<Hit> page = new ArrayList<>();
-            int count;
+            Page page;
             String fail = null;
             try {
-                Http.Response r = Http.get(url, null);
-                if (!r.ok()) throw new IOException(r.error("Modrinth"));
-                JsonObject o = r.json().getAsJsonObject();
-                count = o.get("total_hits").getAsInt();
-                for (JsonElement e : o.getAsJsonArray("hits")) {
-                    JsonObject h = e.getAsJsonObject();
-                    page.add(new Hit(str(h, "project_id"), str(h, "title"), str(h, "author"), str(h, "description"),
-                            h.has("downloads") ? h.get("downloads").getAsLong() : 0, h.has("icon_url") && !h.get("icon_url").isJsonNull() ? str(h, "icon_url") : null));
-                }
+                page = search(shaders, q, offset);
             } catch (IOException | RuntimeException e) {
-                count = 0;
+                page = new Page(List.of(), 0);
                 fail = "Could not reach Modrinth: " + e.getMessage();
             }
-            int n = count;
+            Page p = page;
             String f = fail;
             Minecraft.getInstance().execute(() -> {
                 if (gen != generation) return;
                 loading = false;
                 error = f;
-                hits.addAll(page);
-                total = n;
-                more = f == null && hits.size() < n;
+                hits.addAll(p.hits());
+                total = p.total();
+                more = f == null && hits.size() < p.total();
             });
         });
     }
@@ -138,47 +123,81 @@ public class PackBrowserScreen extends PanelScreen {
         if (installs.get(hit.id) == Install.BUSY) return;
         installs.put(hit.id, Install.BUSY);
         installErrors.remove(hit.id);
-        Path dir = folder();
-        String versions = enc("[\"" + mcVersion + "\"]");
+        boolean shaders = tab == SHADERS;
         worker.execute(() -> {
-            Install result = Install.DONE;
-            String fail = null;
-            try {
-                Http.Response r = Http.get(API + "/project/" + hit.id + "/version" + (mcVersion.isEmpty() ? "" : "?game_versions=" + versions), null);
-                if (!r.ok()) throw new IOException(r.error("Modrinth"));
-                JsonArray list = r.json().getAsJsonArray();
-                if (list.isEmpty()) throw new IOException("No version for " + mcVersion);
-                JsonArray files = list.get(0).getAsJsonObject().getAsJsonArray("files");
-                JsonObject file = files.get(0).getAsJsonObject();
-                for (JsonElement e : files) {
-                    if (e.getAsJsonObject().has("primary") && e.getAsJsonObject().get("primary").getAsBoolean()) {
-                        file = e.getAsJsonObject();
-                        break;
-                    }
-                }
-                String name = Path.of(str(file, "filename")).getFileName().toString();
-                if (name.isEmpty() || name.startsWith(".")) throw new IOException("Bad file name");
-                Http.Response dl = Http.get(str(file, "url"), null);
-                if (!dl.ok()) throw new IOException("Download failed (" + dl.code() + ")");
-                String sha1 = file.getAsJsonObject("hashes").get("sha1").getAsString();
-                if (!sha1.equalsIgnoreCase(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(dl.body())))) {
-                    throw new IOException("Checksum mismatch");
-                }
-                Files.createDirectories(dir);
-                Path tmp = dir.resolve(name + ".part");
-                Files.write(tmp, dl.body());
-                Files.move(tmp, dir.resolve(name), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
-            } catch (IOException | RuntimeException | NoSuchAlgorithmException e) {
-                result = Install.FAILED;
-                fail = e.getMessage();
-            }
-            Install done = result;
-            String f = fail;
+            String f = install(shaders, hit.id);
             Minecraft.getInstance().execute(() -> {
-                installs.put(hit.id, done);
+                installs.put(hit.id, f == null ? Install.DONE : Install.FAILED);
                 if (f != null) installErrors.put(hit.id, f);
             });
         });
+    }
+
+    // ---- Modrinth, blocking; shared with DuskApi so Dusk+'s page installs the same way ----
+
+    record Page(List<Hit> hits, int total) {}
+
+    static String mcVersion() {
+        return FabricLoader.getInstance().getModContainer("minecraft")
+                .map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("");
+    }
+
+    static Path folder(boolean shaders) {
+        return Minecraft.getInstance().gameDirectory.toPath().resolve(shaders ? "shaderpacks" : "resourcepacks");
+    }
+
+    static Page search(boolean shaders, String query, int offset) throws IOException {
+        String mcVersion = mcVersion();
+        String facets = "[[\"project_type:" + (shaders ? "shader" : "resourcepack") + "\"]" + (mcVersion.isEmpty() ? "" : ",[\"versions:" + mcVersion + "\"]") + "]";
+        String url = API + "/search?query=" + enc(query) + "&facets=" + enc(facets) + "&limit=" + PAGE + "&offset=" + offset
+                + "&index=" + (query.isEmpty() ? "downloads" : "relevance");
+        Http.Response r = Http.get(url, null);
+        if (!r.ok()) throw new IOException(r.error("Modrinth"));
+        JsonObject o = r.json().getAsJsonObject();
+        List<Hit> page = new ArrayList<>();
+        for (JsonElement e : o.getAsJsonArray("hits")) {
+            JsonObject h = e.getAsJsonObject();
+            page.add(new Hit(str(h, "project_id"), str(h, "title"), str(h, "author"), str(h, "description"),
+                    h.has("downloads") ? h.get("downloads").getAsLong() : 0, h.has("icon_url") && !h.get("icon_url").isJsonNull() ? str(h, "icon_url") : null));
+        }
+        return new Page(page, o.get("total_hits").getAsInt());
+    }
+
+    /** Downloads the newest file for this version into the packs folder; null when it worked, else why not. */
+    @Nullable
+    static String install(boolean shaders, String id) {
+        String mcVersion = mcVersion();
+        Path dir = folder(shaders);
+        String versions = enc("[\"" + mcVersion + "\"]");
+        try {
+            Http.Response r = Http.get(API + "/project/" + enc(id) + "/version" + (mcVersion.isEmpty() ? "" : "?game_versions=" + versions), null);
+            if (!r.ok()) throw new IOException(r.error("Modrinth"));
+            JsonArray list = r.json().getAsJsonArray();
+            if (list.isEmpty()) throw new IOException("No version for " + mcVersion);
+            JsonArray files = list.get(0).getAsJsonObject().getAsJsonArray("files");
+            JsonObject file = files.get(0).getAsJsonObject();
+            for (JsonElement e : files) {
+                if (e.getAsJsonObject().has("primary") && e.getAsJsonObject().get("primary").getAsBoolean()) {
+                    file = e.getAsJsonObject();
+                    break;
+                }
+            }
+            String name = Path.of(str(file, "filename")).getFileName().toString();
+            if (name.isEmpty() || name.startsWith(".")) throw new IOException("Bad file name");
+            Http.Response dl = Http.get(str(file, "url"), null);
+            if (!dl.ok()) throw new IOException("Download failed (" + dl.code() + ")");
+            String sha1 = file.getAsJsonObject("hashes").get("sha1").getAsString();
+            if (!sha1.equalsIgnoreCase(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-1").digest(dl.body())))) {
+                throw new IOException("Checksum mismatch");
+            }
+            Files.createDirectories(dir);
+            Path tmp = dir.resolve(name + ".part");
+            Files.write(tmp, dl.body());
+            Files.move(tmp, dir.resolve(name), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            return null;
+        } catch (IOException | RuntimeException | NoSuchAlgorithmException e) {
+            return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+        }
     }
 
     static void openFolder(Path dir) {

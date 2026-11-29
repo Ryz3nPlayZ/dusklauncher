@@ -21,6 +21,7 @@ import net.minecraft.network.chat.Component
 import org.polyfrost.oneconfig.api.ui.v1.keybind.KeyModifiers
 import org.polyfrost.oneconfig.api.ui.v1.keybind.KeybindManager
 import org.polyfrost.oneconfig.api.ui.v1.keybind.internal.MinecraftKeybindBridgeImpl
+import org.polyfrost.polyplus.client.dusk.DuskMenu
 import org.polyfrost.polyplus.client.utils.ClientPlatform
 import java.util.Collections
 import java.util.WeakHashMap
@@ -102,22 +103,42 @@ internal object KeyBindsPlatform {
             row(key, id, all, index)
         }
         byId = ids
-        return rows
+        return rows + duskRows(rows)
     }
+
+    /** Dusk's module toggle keys, so one page holds every key (Dusk saves them, not Controls). */
+    private fun duskRows(mappings: List<KeyBindRow>): List<KeyBindRow> {
+        val toggles = DuskMenu.toggleKeys()
+        return toggles.mapIndexed { index, t ->
+            val conflicts = if (t.keyId.isEmpty()) emptyList() else {
+                mappings.filter { it.keyId == t.keyId }.map { it.name } +
+                    toggles.filter { it !== t && it.keyId == t.keyId }.map { it.name }
+            }
+            KeyBindRow(
+                DUSK + t.id, t.name, if (t.keyId.isEmpty()) "" else t.label, t.keyId.ifEmpty { InputConstants.UNKNOWN.name },
+                "Dusk modules", "Dusk Client", mappings.size + index, t.keyId.isEmpty(), t.keyId.isEmpty(), conflicts,
+                if (conflicts.isEmpty()) null else Component.translatable("controls.keybinds.duplicateKeybinds", conflicts.joinToString(", ")).string,
+            )
+        }
+    }
+
+    private const val DUSK = "dusk:"
 
     fun keyLabel(keyId: String): String? = runCatching { InputConstants.getKey(keyId).displayName.string }.getOrNull()
 
     fun text(key: String): String = Component.translatable(key).string
 
-    fun anyChanged(): Boolean = mc.options.keyMappings.any { !it.isDefault }
+    fun anyChanged(): Boolean = mc.options.keyMappings.any { !it.isDefault } || DuskMenu.toggleKeys().any { it.keyId.isNotEmpty() }
 
     fun reset(id: String) {
+        if (id.startsWith(DUSK)) return DuskMenu.resetToggleKey(id.removePrefix(DUSK)).also { KeyBindCapture.revision++ }
         val key = find(id) ?: return
         key.setKey(key.defaultKey)
         commit()
     }
 
     fun clear(id: String) {
+        if (id.startsWith(DUSK)) return DuskMenu.clearToggleKey(id.removePrefix(DUSK)).also { KeyBindCapture.revision++ }
         val key = find(id) ?: return
         if (key.isUnbound) return
         key.setKey(InputConstants.UNKNOWN)
@@ -126,6 +147,7 @@ internal object KeyBindsPlatform {
 
     fun resetAll() {
         mc.options.keyMappings.forEach { it.setKey(it.defaultKey) }
+        DuskMenu.toggleKeys().forEach { DuskMenu.resetToggleKey(it.id) }
         commit()
     }
 
@@ -274,6 +296,12 @@ internal object KeyBindsPlatform {
 
     private fun bind(key: InputConstants.Key) {
         val id = KeyBindCapture.target ?: return
+        if (id.startsWith(DUSK)) {
+            // a toggle holds keyboard keys only (Esc's UNKNOWN unbinds); a mouse button is ignored, as on Dusk's own page
+            DuskMenu.setToggleKey(id.removePrefix(DUSK), key.name)
+            stop()
+            return
+        }
         find(id)?.setKey(key)
         stop()
         commit()

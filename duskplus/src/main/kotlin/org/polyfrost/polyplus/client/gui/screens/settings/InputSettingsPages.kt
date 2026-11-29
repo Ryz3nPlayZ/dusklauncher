@@ -45,9 +45,7 @@ import org.polyfrost.oneconfig.api.ui.v1.components.TextButton
 import org.polyfrost.oneconfig.api.ui.v1.components.selectableRow
 import org.polyfrost.oneconfig.api.ui.v1.components.SelectionDefaults
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
-import org.polyfrost.polyplus.client.dusk.DuskMenu
 import org.polyfrost.polyplus.client.gui.lobbyshell.card
-import org.polyfrost.polyplus.client.utils.ClientPlatform
 
 private val TwoColumnWidth = 620.dp
 private val SectionGap = 20.dp
@@ -61,8 +59,7 @@ internal object InputSettingsPages : SettingsPageProvider {
     override fun handles(category: SettingsCategory): Boolean = InputSettingsPlatform.available && category in categories
 
     override fun search(category: SettingsCategory, parent: () -> Screen?): List<SettingsSearchItem> = when (category) {
-        // with Dusk the binds live on Dusk's keyboard page, so they aren't searchable here
-        SettingsCategory.Controls -> InputSettingsPlatform.controlsSections().searchItems() + if (DuskMenu.present) emptyList() else keyBindItems()
+        SettingsCategory.Controls -> InputSettingsPlatform.controlsSections().searchItems() + keyBindItems()
         SettingsCategory.Skin -> InputSettingsPlatform.skinSections().searchItems()
         SettingsCategory.Accessibility -> InputSettingsPlatform.accessibilitySections().searchItems()
         SettingsCategory.Language -> listOf(InputSettingsPlatform.fontSection()).searchItems()
@@ -135,18 +132,10 @@ private fun ControlsPage() {
     val changed: () -> Unit = { revision++ }
     val keys = remember { KeyBindsState() }
     InputPageScroll { columns ->
-        // Dusk's keyboard page is the one keybind editor; Dusk+'s copy stays for 1.8.9, which has no Dusk page
-        if (DuskMenu.present) {
-            InputPageHeader(KEYBINDS_TITLE, "Changes apply as you make them.") {
-                TextButton("Edit keybinds", { DuskMenu.openPage("KEYBINDS", ClientPlatform.currentScreen()) })
-            }
-            sections.forEach { SectionBlock(it, columns, changed) }
-        } else {
-            InputPageHeader(KEYBINDS_TITLE, "Changes apply as you make them.")
-            KeyBindsKeymap(keys, refresh)
-            sections.forEach { SectionBlock(it, columns, changed) }
-            KeyBindsSection(keys, refresh)
-        }
+        InputPageHeader(KEYBINDS_TITLE, "Changes apply as you make them.")
+        KeyBindsKeymap(keys, refresh)
+        sections.forEach { SectionBlock(it, columns, changed) }
+        KeyBindsSection(keys, refresh)
     }
 }
 

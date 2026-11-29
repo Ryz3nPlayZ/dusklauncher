@@ -110,15 +110,17 @@ private val ShortCanvas = 520.dp
 private val WideMargin = 56.dp
 private val TightMargin = 24.dp
 
-internal class SocialWindowLayout(canvasWidth: Dp, canvasHeight: Dp) {
+/** [fill] makes the window take the whole canvas, for when another window already frames it. */
+internal class SocialWindowLayout(canvasWidth: Dp, canvasHeight: Dp, val fill: Boolean = false) {
     val singlePane = canvasWidth < TwoPaneCanvas
     val short = canvasHeight < ShortCanvas
     val width = when {
+        fill -> canvasWidth
         canvasWidth >= WideCanvas -> FullWidth
         singlePane -> canvasWidth - TightMargin
         else -> canvasWidth - WideMargin
     }
-    val height = minOf(FullHeight, canvasHeight - if (short) TightMargin else WideMargin)
+    val height = if (fill) canvasHeight else minOf(FullHeight, canvasHeight - if (short) TightMargin else WideMargin)
     val left = if (singlePane) width else (width * LEFT_SHARE).coerceIn(NarrowLeft, WideLeft)
     val x = (canvasWidth - width) / 2
     val y = (canvasHeight - height) / 2
@@ -222,7 +224,7 @@ private object WindowHost : SocialHost {
 }
 
 @Composable
-internal fun SocialWindow(window: SocialWindowState, onClose: () -> Unit) {
+internal fun SocialWindow(window: SocialWindowState, onClose: () -> Unit, embedded: Boolean = false) {
     val state = rememberSocialPageState()
     val availability = rememberAvailability()
     DisposableEffect(window, state) {
@@ -257,9 +259,9 @@ internal fun SocialWindow(window: SocialWindowState, onClose: () -> Unit) {
         if (!usableSize(widthPx, heightPx)) return@BoxWithConstraints
         val fit = min(widthPx / DESIGN_WIDTH, heightPx / DESIGN_HEIGHT)
         val factor = PolyPlusPartyConfig.socialMenuSize.factor
-        val scale = max(fit * factor, MIN_SCALE * factor)
+        val scale = if (embedded) outer.density else max(fit * factor, MIN_SCALE * factor)
         val density = remember(scale, outer.fontScale) { Density(usableScale(scale), usableScale(outer.fontScale)) }
-        val layout = remember(widthPx, heightPx, scale) { SocialWindowLayout((widthPx / scale).dp, (heightPx / scale).dp) }
+        val layout = remember(widthPx, heightPx, scale) { SocialWindowLayout((widthPx / scale).dp, (heightPx / scale).dp, fill = embedded) }
         window.singlePane = layout.singlePane
         val look = remember(layout.singlePane) { SocialLook.InGame.copy(backButton = layout.singlePane) }
         CompositionLocalProvider(
@@ -270,7 +272,7 @@ internal fun SocialWindow(window: SocialWindowState, onClose: () -> Unit) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(onClose) { detectTapGestures { onClose() } },
+                    .then(if (embedded) Modifier else Modifier.pointerInput(onClose) { detectTapGestures { onClose() } }),
             ) {
                 SocialOpenAnimation {
                     val snapshot = state.source.snapshot()
@@ -323,7 +325,7 @@ private fun Modifier.windowFrame(layout: SocialWindowLayout): Modifier {
         .offset(layout.x, layout.y)
         .width(layout.width)
         .height(layout.height)
-        .panel()
+        .then(if (layout.fill) Modifier else Modifier.panel())
         .pointerInput(focus) { detectTapGestures { focus.clearFocus() } }
 }
 
