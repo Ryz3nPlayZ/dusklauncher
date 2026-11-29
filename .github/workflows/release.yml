@@ -282,3 +282,8 @@ jobs:
           prerelease: false
           includeUpdaterJson: true
           updaterJsonPreferNsis: true
+          # v0.7.42's Intel Mac build passed, then GitHub answered one asset
+          # upload with Not Found and the job failed, which skipped
+          # duskplus-upload until the job was re-run. Each upload (and a
+          # failed build) is tried again up to twice.
+          retryAttempts: 2
