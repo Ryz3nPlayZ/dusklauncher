@@ -6,6 +6,7 @@
 # perf=true runs a benchmark instead (26.2 by default, see the perf job):
 # gh workflow run gametest -r <branch> -f perf=true
 # launcher=true runs the launcher's Rust tests instead (no release job runs them).
+# duskplus=true builds every Dusk+ line the release ships, and uploads nothing.
 name: gametest
 
 on:
@@ -31,12 +32,16 @@ on:
         description: Run the launcher's Rust tests instead
         type: boolean
         default: false
+      duskplus:
+        description: Build every Dusk+ line instead (nothing is uploaded)
+        type: boolean
+        default: false
   push:
     branches: ['gametest/**']
 
 jobs:
   client-gametest:
-    if: ${{ !inputs.perf && !inputs.launcher }}
+    if: ${{ !inputs.perf && !inputs.launcher && !inputs.duskplus }}
     runs-on: ubuntu-latest
     steps:
       - name: Pick the version
@@ -187,6 +192,7 @@ jobs:
                   | grep -m 40 -E 'Exception|Error|Caused by|[Rr]equires|[Ii]ncompatible|[Cc]rash|FAILED'
                 tail -n 40 "$out/$v-$round.log"
               }
+              grep -m 6 -E 'Lobby (registries|scene)' "$out/$v-$round.log"
               cp build/run/clientGameTest/logs/latest.log "$out/$v-$round-game.log" 2>/dev/null || true
               cp -r build/run/clientGameTest/screenshots "$out/$v-$round-screenshots" 2>/dev/null || true
               rm -rf "$rd/screenshots" "$rd/logs" "$rd/crash-reports"
@@ -243,3 +249,25 @@ jobs:
       - name: cargo test
         working-directory: launcher
         run: cargo test --workspace --locked
+
+  # the release's Dusk+ builds (release.yml), for a branch: compile only
+  duskplus-build:
+    if: ${{ inputs.duskplus }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.21.1', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1', '26.2', '26.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch the Dusk+ build's dependencies
+        working-directory: duskplus
+        run: ../tools/ci/gradle-retry.sh ./gradlew :${{ matrix.mc }}-fabric:help --console=plain
+      - name: Build the Dusk+ jar
+        working-directory: duskplus
+        run: ./gradlew :${{ matrix.mc }}-fabric:build -x test -x detektMain -x detekt --console=plain
