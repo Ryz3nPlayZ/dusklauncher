@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "duskclient",
+  "version": "${version}",
+  "name": "Dusk Client",
+  "description": "Dusk Client for 1.8.9 on Ornithe: HUD, toggle sprint, motion blur and more.",
+  "authors": ["Dusk"],
+  "contact": { "homepage": "https://github.com/dusklauncher" },
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.dusk.client.DuskClient"]
+  },
+  "mixins": ["mixins.duskclient.json"],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "1.8.9",
+    "osl-keybinds": "*",
+    "osl-lifecycle-events": "*"
+  }
+}

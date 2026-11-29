@@ -1,0 +1,41 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "dev.dusk.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MinecraftMixin",
+    "EntityRendererMixin",
+    "NetHandlerPlayClientMixin",
+    "RendererLivingEntityMixin",
+    "RenderManagerMixin",
+    "RenderGlobalMixin",
+    "GuiIngameMixin",
+    "GuiIngameAccessor",
+    "GuiPlayerTabOverlayMixin",
+    "ItemRendererMixin",
+    "EffectRendererMixin",
+    "EntityFXMixin",
+    "EntityMixin",
+    "KeyBindingAccessor",
+    "GuiContainerAccessor",
+    "GuiButtonMixin",
+    "ActiveRenderInfoMixin",
+    "WorldMixin",
+    "GuiScreenMixin",
+    "GuiChatMixin",
+    "ScaledResolutionMixin",
+    "ScoreboardMixin",
+    "ProfilerMixin",
+    "events.MinecraftEventsMixin",
+    "events.ScreenEventsMixin",
+    "events.GameGuiEventsMixin",
+    "events.GameGuiInvoker",
+    "events.GameRendererEventsMixin",
+    "events.PlayerFovMixin",
+    "events.AttackEventsMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
