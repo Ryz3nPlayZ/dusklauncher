@@ -154,6 +154,31 @@ object DuskModules {
         return tree
     }
 
+    /** Dusk's Preferences page; Dusk saves each change itself. Empty without Dusk. */
+    fun preferencesTree(): Tree {
+        val tree = Tree.tree()
+        tree.id = "$TREE_ID-preferences"
+        tree.title = "Preferences"
+        tree.noCache = true
+        for (pref in DuskMenu.preferences()) {
+            val prop: Property<*> = if (pref.text) {
+                Properties.functional<String>(
+                    { DuskMenu.preference(pref.id) as? String ?: "" }, { DuskMenu.setPreference(pref.id, it) },
+                    id = pref.id, type = String::class.java, name = pref.label,
+                ).apply { visualizer = Visualizer.TextVisualizer::class.java }
+            } else {
+                Properties.functional<Boolean>(
+                    { DuskMenu.preference(pref.id) == true }, { DuskMenu.setPreference(pref.id, it) },
+                    id = pref.id, type = Boolean::class.javaPrimitiveType, name = pref.label,
+                ).apply { visualizer = Visualizer.SwitchVisualizer::class.java }
+            }
+            prop.category = "Preferences"
+            prop.subcategory = "Preferences"
+            tree.put(prop)
+        }
+        return tree
+    }
+
     /** True when the module has anything to set besides being on or off. */
     fun hasSettings(id: String): Boolean {
         val manager = manager() ?: return false

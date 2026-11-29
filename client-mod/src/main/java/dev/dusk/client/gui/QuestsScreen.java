@@ -187,7 +187,7 @@ public class QuestsScreen extends PanelScreen {
         return Math.max(1, m) + "m";
     }
 
-    private static String amount(long n, String unit) {
+    static String amount(long n, String unit) {
         if (!unit.equals("min")) return Long.toString(n);
         if (n < 60) return n + "m";
         return n % 60 == 0 ? n / 60 + "h" : n / 60 + "h " + n % 60 + "m";

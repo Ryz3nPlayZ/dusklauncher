@@ -99,7 +99,7 @@ private val MODULE_ENTRIES = listOf("ALL", "NEW", "HUD", "RENDER", "MOVEMENT", "
 private val CATEGORY_ORDER = listOf("HUD", "RENDER", "MOVEMENT", "UTILITY")
 
 // Dusk pages drawn here; the rest still open Dusk's own screen
-private val IN_WINDOW = listOf("FRIENDS", "PACKS", "KEYBINDS")
+private val IN_WINDOW = listOf("FRIENDS", "PACKS", "KEYBINDS", "PREFERENCES", "PERFORMANCE", "WAYPOINTS", "QUESTS")
 
 private fun iconOf(entry: String): String = when (entry) {
     "ALL" -> "dots-grid"
@@ -216,6 +216,10 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
                     screen.entry == "FRIENDS" -> FriendsPage(screen)
                     screen.entry == "PACKS" -> DuskPacksPage { PageHeader(screen, "Packs") }
                     screen.entry == "KEYBINDS" -> KeybindsPage(screen)
+                    screen.entry == "PREFERENCES" -> PreferencesPage(screen)
+                    screen.entry == "PERFORMANCE" -> DuskPerformancePage { PageHeader(screen, "Performance") }
+                    screen.entry == "WAYPOINTS" -> DuskWaypointsPage { PageHeader(screen, "Waypoints") }
+                    screen.entry == "QUESTS" -> DuskQuestsPage { PageHeader(screen, "Quests") }
                     else -> ModuleGrid(screen)
                 }
             }
@@ -495,6 +499,20 @@ private fun KeybindsPage(screen: DuskMenuScreen) {
             InputPageScroll {
                 KeyBindsKeymap(keys, refresh)
                 KeyBindsSection(keys, refresh)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreferencesPage(screen: DuskMenuScreen) {
+    val tree = remember { DuskModules.preferencesTree() }
+    val shell = remember { ShellController() }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader(screen, "Preferences")
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            CompositionLocalProvider(LocalShell provides shell) {
+                ConfigScreen(tree, pageKey = "dusk-menu/preferences")
             }
         }
     }

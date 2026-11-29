@@ -257,6 +257,203 @@ public final class DuskApi {
         return screen instanceof MenuScreen m ? m.parent : null;
     }
 
+    // ---- preferences -------------------------------------------------------------------------
+
+    /** The Preferences page's rows, each {id, label, "bool" or "text"}; the menu key is on Keybinds. */
+    public static List<String[]> preferences() {
+        return List.of(
+                new String[]{"modern", "Modern look", "bool"},
+                new String[]{"hudSmoothFont", "Smooth HUD text", "bool"},
+                new String[]{"duskTitle", "Dusk title screen", "bool"},
+                new String[]{"titleScene", "Animated title scene", "bool"},
+                new String[]{"showAccountTile", "Show account on title screen", "bool"},
+                new String[]{"backgroundPath", "Launcher background (PNG/JPG path, empty for the default)", "text"});
+    }
+
+    @Nullable
+    public static Object preference(String id) {
+        var c = dev.dusk.client.config.DuskConfig.get();
+        return switch (id) {
+            case "modern" -> Theme.modern();
+            case "hudSmoothFont" -> c.hudSmoothFont;
+            case "duskTitle" -> c.duskTitle;
+            case "titleScene" -> c.titleScene;
+            case "showAccountTile" -> c.showAccountTile;
+            case "backgroundPath" -> c.backgroundPath;
+            default -> null;
+        };
+    }
+
+    public static void setPreference(String id, Object value) {
+        var c = dev.dusk.client.config.DuskConfig.get();
+        switch (id) {
+            case "modern" -> { Theme.setModern((Boolean) value); return; }
+            case "hudSmoothFont" -> c.hudSmoothFont = (Boolean) value;
+            case "duskTitle" -> c.duskTitle = (Boolean) value;
+            case "titleScene" -> c.titleScene = (Boolean) value;
+            case "showAccountTile" -> c.showAccountTile = (Boolean) value;
+            case "backgroundPath" -> c.backgroundPath = ((String) value).trim();
+            default -> { return; }
+        }
+        dev.dusk.client.config.DuskConfig.save();
+    }
+
+    // ---- performance -------------------------------------------------------------------------
+
+    /** The Performance page's rows for "OVERVIEW", "CLIENT" or "THREADS"; see {@link PerfReport}. Call about once a second. */
+    public static List<Object[]> perf(String tab, boolean live) {
+        // shortcut: only marks the menu open while this page polls, so time on other Dusk+ pages still counts as play
+        dev.dusk.client.perf.Perf.menuOpen();
+        dev.dusk.client.perf.Perf.watchThreads();
+        return PerfReport.build(tab, live);
+    }
+
+    /** False until a few seconds of play are recorded, so the page starts on live numbers. */
+    public static boolean perfHasPlay() {
+        return dev.dusk.client.perf.Perf.play() != null;
+    }
+
+    // ---- waypoints ---------------------------------------------------------------------------
+    // Waypoints are named by their place in this world's list, which Dusk+ reads again after each change.
+
+    /** This world's waypoints, each {name, "x, y, z · Dimension · distance", colour (ARGB), "shown" or ""}. */
+    public static List<Object[]> waypoints() {
+        List<Object[]> out = new ArrayList<>();
+        for (var w : dev.dusk.client.waypoints.WaypointStore.current()) {
+            String dist = WaypointsScreen.distanceTo(w);
+            out.add(new Object[]{w.name, w.x + ", " + w.y + ", " + w.z + "  ·  " + WaypointsScreen.dimName(w.dim)
+                    + (dist != null ? "  ·  " + dist : ""), w.color | 0xFF000000, w.visible ? "shown" : ""});
+        }
+        return out;
+    }
+
+    /** True with a player to add a waypoint where they stand. */
+    public static boolean canAddWaypoint() {
+        return Minecraft.getInstance().player != null;
+    }
+
+    /** Adds one where the player stands; its place in the list, or -1 without a player. */
+    public static int addWaypoint() {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return -1;
+        dev.dusk.client.modules.misc.Waypoints.add(player, null);
+        return dev.dusk.client.waypoints.WaypointStore.current().size() - 1;
+    }
+
+    @Nullable
+    private static dev.dusk.client.waypoints.WaypointStore.Waypoint waypoint(int i) {
+        var all = dev.dusk.client.waypoints.WaypointStore.current();
+        return i >= 0 && i < all.size() ? all.get(i) : null;
+    }
+
+    public static void renameWaypoint(int i, String name) {
+        var w = waypoint(i);
+        if (w == null || name.isBlank() || name.trim().equals(w.name)) return;
+        w.name = name.trim();
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    /** Moves one to "x y z" (spaces or commas); false when that isn't three whole numbers. */
+    public static boolean moveWaypoint(int i, String coords) {
+        var w = waypoint(i);
+        String[] parts = coords.trim().split("[\\s,]+");
+        if (w == null || parts.length != 3) return false;
+        try {
+            int x = Integer.parseInt(parts[0]), y = Integer.parseInt(parts[1]), z = Integer.parseInt(parts[2]);
+            w.x = x;
+            w.y = y;
+            w.z = z;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        dev.dusk.client.waypoints.WaypointStore.save();
+        return true;
+    }
+
+    /** Steps its colour through the palette, back for a negative step. */
+    public static void recolorWaypoint(int i, int step) {
+        var w = waypoint(i);
+        if (w == null) return;
+        w.color = WaypointsScreen.nextColor(w.color, step);
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    public static void toggleWaypoint(int i) {
+        var w = waypoint(i);
+        if (w == null) return;
+        w.visible = !w.visible;
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    public static void deleteWaypoint(int i) {
+        var w = waypoint(i);
+        if (w == null) return;
+        dev.dusk.client.waypoints.WaypointStore.current().remove(w);
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    /** Other worlds and servers with waypoints, each {key, name, count}; importing needs a world ({@link #canImportWaypoints}). */
+    public static List<Object[]> waypointWorlds() {
+        List<Object[]> out = new ArrayList<>();
+        dev.dusk.client.waypoints.WaypointStore.otherWorlds().forEach((key, n) ->
+                out.add(new Object[]{key, dev.dusk.client.waypoints.WaypointStore.describe(key), n}));
+        return out;
+    }
+
+    public static boolean canImportWaypoints() {
+        return dev.dusk.client.waypoints.WaypointStore.worldKey() != null;
+    }
+
+    /** Copies another world's waypoints into this one; how many came over. */
+    public static int importWaypoints(String key) {
+        return canImportWaypoints() ? dev.dusk.client.waypoints.WaypointStore.importFrom(key) : 0;
+    }
+
+    // ---- quests ------------------------------------------------------------------------------
+
+    /**
+     * Blocks on Dusk's server. The boards as {coins, claimable, daily reset s, weekly reset s,
+     * streak {days, today min, need min, coins, done, claimed, long[] cycle, cycle day},
+     * daily, weekly, achievements}, each quest {id, title, "progress / goal", fraction, coins, done, claimed};
+     * or why they couldn't be read, as a String.
+     */
+    public static Object quests() {
+        try {
+            return questBoards(dev.dusk.client.social.Social.quests());
+        } catch (java.io.IOException | RuntimeException e) {
+            return e.getMessage() == null ? e.toString() : e.getMessage();
+        }
+    }
+
+    /** Claims a quest, "streak" or "all": {coins paid, boards} as in {@link #quests}, or the error as a String. */
+    public static Object claimQuest(String id) {
+        try {
+            var c = dev.dusk.client.social.Social.claim(id);
+            return new Object[]{c.paid(), questBoards(c.quests())};
+        } catch (java.io.IOException | RuntimeException e) {
+            return e.getMessage() == null ? e.toString() : e.getMessage();
+        }
+    }
+
+    private static Object[] questBoards(dev.dusk.client.social.Social.Quests q) {
+        dev.dusk.client.social.SocialNotifier.ready(q.claimable());
+        var s = q.streak();
+        Object[] streak = {s.days(), s.todayMinutes(), s.needMinutes(), s.coins(), s.done(), s.claimed(),
+                s.cycle().stream().mapToLong(Long::longValue).toArray(), s.cycleDay()};
+        return new Object[]{q.coins(), q.claimable(), q.dailyReset(), q.weeklyReset(), streak,
+                questRows(q.daily()), questRows(q.weekly()), questRows(q.achievements())};
+    }
+
+    private static List<Object[]> questRows(List<dev.dusk.client.social.Social.Quest> quests) {
+        List<Object[]> out = new ArrayList<>();
+        for (var q : quests) {
+            String count = QuestsScreen.amount(Math.min(q.progress(), q.goal()), q.unit()) + " / " + QuestsScreen.amount(q.goal(), q.unit());
+            double done = q.goal() <= 0 ? 1.0 : Math.min(1.0, q.progress() / (double) q.goal());
+            out.add(new Object[]{q.id(), q.title(), count, done, q.coins(), q.done(), q.claimed()});
+        }
+        return out;
+    }
+
     // ---- pages Dusk+ draws itself ------------------------------------------------------------
 
     private static volatile java.util.Set<String> drawn = java.util.Set.of();

@@ -53,7 +53,7 @@ public class WaypointsScreen extends PanelScreen {
         return out;
     }
 
-    private static String dimName(String dim) {
+    static String dimName(String dim) {
         return switch (dim) {
             case "overworld" -> "Overworld";
             case "the_nether" -> "Nether";
@@ -63,7 +63,7 @@ public class WaypointsScreen extends PanelScreen {
     }
 
     @Nullable
-    private static String distanceTo(Waypoint w) {
+    static String distanceTo(Waypoint w) {
         Waypoints m = Waypoints.active();
         var player = Minecraft.getInstance().player;
         if (m == null || player == null) return null;
@@ -340,7 +340,7 @@ public class WaypointsScreen extends PanelScreen {
         return true;
     }
 
-    private static int nextColor(int color, int step) {
+    static int nextColor(int color, int step) {
         int[] p = Waypoints.PALETTE;
         int at = 0;
         for (int i = 0; i < p.length; i++) if (p[i] == (color | 0xFF000000)) at = i;

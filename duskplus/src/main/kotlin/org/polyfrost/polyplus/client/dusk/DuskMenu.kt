@@ -100,6 +100,105 @@ object DuskMenu {
         call("openPackFolder", shaders)
     }
 
+    class Preference(val id: String, val label: String, val text: Boolean)
+
+    fun preferences(): List<Preference> = (call("preferences") as? List<*>).orEmpty().mapNotNull { row ->
+        val cells = row as? Array<*> ?: return@mapNotNull null
+        if (cells.size < 3) return@mapNotNull null
+        Preference(cells[0] as String, cells[1] as String, cells[2] == "text")
+    }
+
+    fun preference(id: String): Any? = call("preference", id)
+
+    fun setPreference(id: String, value: Any) {
+        call("setPreference", id, value)
+    }
+
+    /** The Performance page's rows for "OVERVIEW", "CLIENT" or "THREADS", each starting with its kind (see Dusk's PerfReport). */
+    fun perf(tab: String, live: Boolean): List<Array<*>> = (call("perf", tab, live) as? List<*>).orEmpty().filterIsInstance<Array<*>>()
+
+    fun perfHasPlay(): Boolean = call("perfHasPlay") == true
+
+    class Waypoint(val name: String, val info: String, val color: Int, val shown: Boolean)
+
+    /** This world's waypoints; the others below take a waypoint's place in this list. */
+    fun waypoints(): List<Waypoint> = (call("waypoints") as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 4) return@mapNotNull null
+        Waypoint(c[0] as String, c[1] as String, c[2] as Int, c[3] == "shown")
+    }
+
+    fun canAddWaypoint(): Boolean = call("canAddWaypoint") == true
+
+    fun addWaypoint(): Int = call("addWaypoint") as? Int ?: -1
+
+    fun renameWaypoint(i: Int, name: String) {
+        call("renameWaypoint", i, name)
+    }
+
+    fun moveWaypoint(i: Int, coords: String): Boolean = call("moveWaypoint", i, coords) == true
+
+    fun recolorWaypoint(i: Int, step: Int) {
+        call("recolorWaypoint", i, step)
+    }
+
+    fun toggleWaypoint(i: Int) {
+        call("toggleWaypoint", i)
+    }
+
+    fun deleteWaypoint(i: Int) {
+        call("deleteWaypoint", i)
+    }
+
+    class WaypointWorld(val key: String, val name: String, val count: Int)
+
+    fun waypointWorlds(): List<WaypointWorld> = (call("waypointWorlds") as? List<*>).orEmpty().mapNotNull { row ->
+        val c = row as? Array<*> ?: return@mapNotNull null
+        if (c.size < 3) return@mapNotNull null
+        WaypointWorld(c[0] as String, c[1] as String, c[2] as Int)
+    }
+
+    fun canImportWaypoints(): Boolean = call("canImportWaypoints") == true
+
+    fun importWaypoints(key: String): Int = call("importWaypoints", key) as? Int ?: 0
+
+    class Quest(val id: String, val title: String, val count: String, val fraction: Double, val coins: Long, val done: Boolean, val claimed: Boolean)
+
+    class Streak(val days: Long, val todayMinutes: Long, val needMinutes: Long, val coins: Long, val done: Boolean, val claimed: Boolean, val cycle: LongArray, val cycleDay: Int)
+
+    class Quests(
+        val coins: Long, val claimable: Int, val dailyReset: Long, val weeklyReset: Long, val streak: Streak,
+        val daily: List<Quest>, val weekly: List<Quest>, val achievements: List<Quest>, val readAt: Long = System.currentTimeMillis(),
+    )
+
+    /** Blocks on Dusk's server: the boards, or why they couldn't be read. */
+    fun quests(): Result<Quests> = boards(call("quests"))
+
+    /** Blocks on Dusk's server: coins paid and the boards after, or why it failed. */
+    fun claimQuest(id: String): Result<Pair<Long, Quests>> {
+        val r = call("claimQuest", id)
+        val a = r as? Array<*> ?: return Result.failure(IllegalStateException(r as? String ?: "Dusk Client isn't loaded."))
+        return boards(a.getOrNull(1)).map { (a[0] as? Long ?: 0L) to it }
+    }
+
+    private fun boards(r: Any?): Result<Quests> {
+        val a = r as? Array<*> ?: return Result.failure(IllegalStateException(r as? String ?: "Dusk Client isn't loaded."))
+        return runCatching {
+            val s = a[4] as Array<*>
+            val rows = { i: Int ->
+                (a[i] as List<*>).map { q ->
+                    val c = q as Array<*>
+                    Quest(c[0] as String, c[1] as String, c[2] as String, c[3] as Double, c[4] as Long, c[5] == true, c[6] == true)
+                }
+            }
+            Quests(
+                a[0] as Long, a[1] as Int, a[2] as Long, a[3] as Long,
+                Streak(s[0] as Long, s[1] as Long, s[2] as Long, s[3] as Long, s[4] == true, s[5] == true, s[6] as LongArray, s[7] as Int),
+                rows(5), rows(6), rows(7),
+            )
+        }
+    }
+
     /** Tells Dusk which sidebar entries Dusk+ draws, so Dusk's own pages hand them back here. */
     fun setDrawn(entries: List<String>) {
         call("setDrawn", entries)

@@ -23,7 +23,7 @@ import java.util.Map;
 public class PerformanceScreen extends PanelScreen {
     private static final String[] TABS = {"OVERVIEW", "CLIENT", "THREADS"};
     private static final int OVERVIEW = 0, CLIENT = 1, THREADS = 2;
-    private static final String[] SLOT_NAMES = {"tick", "HUD", "world", "other"};
+    static final String[] SLOT_NAMES = {"tick", "HUD", "world", "other"};
     private static final int CARD_H = 60, GAP = 6, ROW_H = 15, HEAD_H = 16, MAX_THREADS = 80;
     /** Remembered across openings, like the other pages' tabs. */
     private static int tab;
@@ -285,7 +285,7 @@ public class PerformanceScreen extends PanelScreen {
         return y;
     }
 
-    private static String where(Perf.Row r) {
+    static String where(Perf.Row r) {
         StringBuilder b = new StringBuilder();
         for (int i = 0; i < Perf.SLOTS; i++) {
             if (r.ms()[i] <= 0.0005) continue;
@@ -366,7 +366,7 @@ public class PerformanceScreen extends PanelScreen {
 
     /** Why the frame rate may be held, or null when nothing caps it. */
     @Nullable
-    private static String capNote(double fps) {
+    static String capNote(double fps) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.options.enableVsync().get()) return "VSync is on, so fps may be held to your monitor.";
         int limit = mc.options.framerateLimit().get();
@@ -374,19 +374,19 @@ public class PerformanceScreen extends PanelScreen {
         return null;
     }
 
-    private static String ms(double v) {
+    static String ms(double v) {
         if (v <= 0) return "0";
         if (v < 0.01) return "<0.01";
         return String.format(Locale.ROOT, v < 10 ? "%.2f" : "%.1f", v);
     }
 
-    private static String pct(double f) {
+    static String pct(double f) {
         double p = f * 100;
         if (p > 0 && p < 0.1) return "<0.1%";
         return String.format(Locale.ROOT, p < 10 ? "%.1f%%" : "%.0f%%", p);
     }
 
-    private static String gb(double bytes) {
+    static String gb(double bytes) {
         return String.format(Locale.ROOT, "%.1f", bytes / 1073741824.0);
     }
 
