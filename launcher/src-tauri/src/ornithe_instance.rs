@@ -1,12 +1,13 @@
 //! The 1.8.9 Ornithe instance: Fabric Loader on Ornithe (see `ornithe.rs` in
 //! core), DuskClient's Ornithe build (client-mod-ornithe), Dusk+ on top when
-//! it's turned on, and a performance set from Modrinth. The Modrinth mods are
-//! fetched by pinned version id when the instance is made. DuskClient ships
+//! it's turned on, and a performance set from Modrinth (plus Starlight from
+//! GitHub). The mods are fetched by pinned version id when the instance is
+//! made. DuskClient ships
 //! with the launcher and goes in at launch, like on Fabric (`dusk_client_jar`).
 
 use crate::appstate::AppState;
 use crate::commands::{dto, new_profile, ProfileDto};
-use fasterlauncher_core::{ornithe, profile::Loader};
+use fasterlauncher_core::{download, ornithe, profile::Loader};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
@@ -61,6 +62,91 @@ const MODS: [(&str, &str); 7] = [
     ("Dynamic FPS", "DpiAzkoT"),
 ];
 
+/// Added to the set later, for more FPS, as (name, Modrinth version id,
+/// fabric mod id). An instance made before them gets them once, at its next
+/// launch (`top_up`).
+/// - Polydium 1.4.23 (PolyForm Shield 1.0.0): HUD caching, tick and entity
+///   culling, a precise frame limiter, fewer GL state changes. Downloaded
+///   only.
+/// - Argentum Extras 1.1.0 and Cera 1.1.0: more Argentum render work. No
+///   licence given, so downloaded only.
+const MODS_2: [(&str, &str, &str); 3] = [
+    ("Polydium", "L699SZnJ", "polydium"),
+    ("Argentum Extras", "CRLbcslU", "argentum-extras"),
+    ("Cera", "lrgHqAdX", "cera"),
+];
+
+/// Starlight 1.0.0 (GPL-3.0), the faster lighting engine, isn't on Modrinth:
+/// it comes from its GitHub release, pinned by hash.
+const STARLIGHT_URL: &str =
+    "https://github.com/Polyfrost/Legacy-Starlight/releases/download/v1.0.0/starlight-1.0.0%2B1.8.9.jar";
+const STARLIGHT_FILE: &str = "starlight-1.0.0+1.8.9.jar";
+const STARLIGHT_SHA1: &str = "c7fd8bb036da497bc07099fcad0d05f27acae611";
+const STARLIGHT_SIZE: u64 = 74_238;
+
+/// Written in the instance once it has the second set, so a mod the player
+/// takes out later isn't put back.
+const STACK_MARK: &str = ".dusk/ornithe-stack-2";
+
+async fn add_starlight(state: &AppState, mods_dir: &Path) -> Result<(), String> {
+    let dl = download::Download {
+        url: STARLIGHT_URL.into(),
+        dest: mods_dir.join(STARLIGHT_FILE),
+        sha1: Some(STARLIGHT_SHA1.into()),
+        size: Some(STARLIGHT_SIZE),
+    };
+    download::download_one(&state.client, &dl).await.map_err(|e| e.to_string())
+}
+
+/// Add the second set, skipping what's already in mods/. Returns the names
+/// that couldn't be downloaded; the mark is only written when none failed.
+async fn add_second_set(app: &AppHandle, state: &State<'_, AppState>, id: &str, root: &Path) -> Vec<&'static str> {
+    let mods_dir = root.join("mods");
+    let have = {
+        let dir = mods_dir.clone();
+        tokio::task::spawn_blocking(move || crate::mods::fabric_mod_ids(&dir)).await.unwrap_or_default()
+    };
+    let mut missing = Vec::new();
+    for (mod_name, version, mod_id) in MODS_2 {
+        if have.contains(mod_id) {
+            continue;
+        }
+        if let Err(e) = crate::hypixel::add_modrinth(app, state, id, version, true).await {
+            tracing::warn!("{mod_name} wasn't added: {e}");
+            missing.push(mod_name);
+        }
+    }
+    if !have.contains("starlight") {
+        if let Err(e) = add_starlight(state, &mods_dir).await {
+            tracing::warn!("Starlight wasn't added: {e}");
+            missing.push("Starlight");
+        }
+    }
+    if missing.is_empty() {
+        let mark = root.join(STACK_MARK);
+        if let Some(dir) = mark.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
+        let _ = std::fs::write(&mark, "");
+    }
+    missing
+}
+
+/// Before an Ornithe launch: an instance made before the second set gets it,
+/// once. A download that falls through is tried again next launch and never
+/// stops this one.
+pub async fn top_up(app: &AppHandle, state: &State<'_, AppState>, id: &str, root: &Path) {
+    if root.join(STACK_MARK).exists() {
+        return;
+    }
+    // offline, a slow fail per mod mustn't hold PLAY up for long
+    match tokio::time::timeout(std::time::Duration::from_secs(20), add_second_set(app, state, id, root)).await {
+        Ok(missing) if missing.is_empty() => {}
+        Ok(missing) => tracing::warn!("Ornithe top-up left out {}", missing.join(", ")),
+        Err(_) => tracing::warn!("Ornithe top-up timed out"),
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OrnitheInstance {
@@ -108,6 +194,10 @@ pub async fn create_ornithe_instance(
     }
     if !missing.is_empty() {
         notes.push(format!("{} couldn't be downloaded. You can add it later from the Mods tab.", missing.join(", ")));
+    }
+    let later = add_second_set(&app, &state, &id, &root).await;
+    if !later.is_empty() {
+        notes.push(format!("{} couldn't be downloaded yet. The launcher tries again when you play.", later.join(", ")));
     }
 
     let store = state.profiles.lock().unwrap();

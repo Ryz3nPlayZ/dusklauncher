@@ -31,7 +31,28 @@ public class LowInputLag extends Module {
                 "Makes the mouse feel more direct: frames stop queueing behind the GPU. Can lower FPS a little "
                         + "when the GPU is at its limit.");
         instance = this;
-        setEnabled(true);
+        // Off unless the player turns it on: waiting on the GPU every frame
+        // stops the CPU and GPU from working on frames at the same time,
+        // which costs a lot of FPS, and Argentum already limits how far the
+        // CPU runs ahead (its CPU render-ahead limit).
+    }
+
+    /** Marks states saved since it turned off by default. */
+    private static final int DEFAULTS = 2;
+
+    @Override
+    public java.util.Map<String, Object> saveState() {
+        java.util.Map<String, Object> m = super.saveState();
+        m.put("defaults", DEFAULTS);
+        return m;
+    }
+
+    /** A state saved while it was on by default comes back off. */
+    @Override
+    public void loadState(java.util.Map<?, ?> m) {
+        super.loadState(m);
+        Object v = m.get("defaults");
+        if (!(v instanceof Number) || ((Number) v).intValue() < DEFAULTS) setEnabled(false);
     }
 
     /** Only on a Mac for now, where the measuring was done. */

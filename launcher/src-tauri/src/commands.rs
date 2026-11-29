@@ -795,6 +795,9 @@ pub async fn install_and_launch(
 
     let client = state.client.clone();
     let dirs = profile.dirs(&state.data_dir);
+    if profile.loader == Loader::Ornithe {
+        crate::ornithe_instance::top_up(&app, &state, &profile.id, &dirs.root).await;
+    }
     let app2 = app.clone();
 
     // the install check needs the network; without it, launch what
