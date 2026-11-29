@@ -11,14 +11,14 @@ import statistics
 import sys
 from pathlib import Path
 
+# gametests tick in lockstep at 20 TPS, so wall time per tick sits at ~50 ms
+# whatever the mods do; CPU and allocation on the render thread are the cost
 FIELDS = [
-    ("launch_ms", "launch to first test (ms)", 0),
-    ("world_ms", "world create + chunks (ms)", 0),
-    ("ms_per_tick_mean", "ms per tick+frame, mean", 2),
-    ("ms_per_tick_p50", "ms per tick+frame, median", 2),
-    ("ms_per_tick_p95", "ms per tick+frame, p95", 2),
     ("render_cpu_ms_per_tick", "render thread CPU ms per tick", 2),
     ("render_alloc_kb_per_tick", "render thread KB allocated per tick", 0),
+    ("launch_ms", "launch to first test (ms)", 0),
+    ("world_ms", "world create + chunks (ms)", 0),
+    ("ms_per_tick_p95", "wall ms per tick, p95 (50 = on pace)", 2),
     ("gc_count", "GCs during the run", 0),
     ("gc_ms", "GC ms during the run", 0),
     ("heap_after_gc_mb", "heap after GC (MB)", 0),
