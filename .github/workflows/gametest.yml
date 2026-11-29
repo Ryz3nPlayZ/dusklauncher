@@ -171,6 +171,11 @@ jobs:
               mods=()
               [ "$v" != none ] && mods=("-Pperf_mods=$GITHUB_WORKSPACE/perf/mods-$v")
               echo "::group::$v, round $round"
+              # each variant keeps its own game directory, so Dusk+'s first-run
+              # changes don't carry into the others; round 1 is a first launch
+              rd=build/run/clientGameTest
+              rm -rf "$rd"
+              [ -d "$GITHUB_WORKSPACE/perf/run-$v" ] && mv "$GITHUB_WORKSPACE/perf/run-$v" "$rd"
               start=$(date +%s)
               timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" gradle runClientGameTest -Pmc=$MC "${mods[@]}" \
                 -Pperf_out="$out/$v-$round.json" -Pperf_label=$v --console=plain > "$out/$v-$round.log" 2>&1
@@ -178,11 +183,14 @@ jobs:
               echo "exit $status after $(( $(date +%s) - start ))s"
               grep -m1 -F '[DuskPerf]' "$out/$v-$round.log" || {
                 # no result: show why, the first errors and the end of the log
-                grep -n -m 40 -E 'Exception|Error|Caused by|[Rr]equires|[Ii]ncompatible|[Cc]rash|FAILED' "$out/$v-$round.log"
+                grep -v 'Error loading class' "$out/$v-$round.log" \
+                  | grep -m 40 -E 'Exception|Error|Caused by|[Rr]equires|[Ii]ncompatible|[Cc]rash|FAILED'
                 tail -n 40 "$out/$v-$round.log"
               }
               cp build/run/clientGameTest/logs/latest.log "$out/$v-$round-game.log" 2>/dev/null || true
               cp -r build/run/clientGameTest/screenshots "$out/$v-$round-screenshots" 2>/dev/null || true
+              rm -rf "$rd/screenshots" "$rd/logs" "$rd/crash-reports"
+              [ -d "$rd" ] && mv "$rd" "$GITHUB_WORKSPACE/perf/run-$v"
               echo "::endgroup::"
               [ -f "$out/$v-$round.json" ] || echo "::warning::$v round $round left no result (exit $status)"
             done

@@ -87,6 +87,13 @@ public final class PerfGameTest implements FabricClientGameTest {
             return String.join(",", on);
         }));
 
+        // Dusk+ wraps the create-world and connecting screens in its own, and
+        // Fabric's world builder needs the vanilla ones: use those for this
+        // run (not saved). Play itself is unchanged.
+        if (Boolean.TRUE.equals(r.get("duskplus"))) {
+            r.put("duskplus_vanilla_world_screens", ctx.computeOnClient(c -> vanillaWorldScreens()));
+        }
+
         long worldStart = System.nanoTime();
         try (TestSingleplayerContext sp = ctx.worldBuilder().create()) {
             HarnessCompat.waitForChunksRender(sp);
@@ -192,6 +199,19 @@ public final class PerfGameTest implements FabricClientGameTest {
     }
 
     /** The value the frame-limit slider stores for Unlimited (260 in vanilla, more with some mods). */
+    private static boolean vanillaWorldScreens() {
+        try {
+            Class<?> config = Class.forName("org.polyfrost.polyplus.client.PolyPlusScreensConfig");
+            for (String setter : new String[] {"setCustomWorlds", "setCustomConnecting"}) {
+                config.getMethod(setter, boolean.class).invoke(null, false);
+            }
+            return true;
+        } catch (ReflectiveOperationException | LinkageError e) {
+            LOG.warn("[DuskPerf] could not switch Dusk+ to the vanilla world screens", e);
+            return false;
+        }
+    }
+
     private static int unlimited(OptionInstance<Integer> option) {
         int low = 260, high = 100_000;
         if (!accepts(option, low)) return option.get();
