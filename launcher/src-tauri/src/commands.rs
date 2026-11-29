@@ -927,6 +927,16 @@ pub async fn install_and_launch(
         Loader::Ornithe => crate::duskplus::pylon_if_missing(&state, &dirs.mods).await,
         _ => None,
     };
+    let ornithe_dusk = match profile.loader {
+        Loader::Ornithe => {
+            let (app, data, mods) = (app.clone(), state.data_dir.clone(), dirs.mods.clone());
+            tokio::task::spawn_blocking(move || crate::ornithe_instance::dusk_client_jar(&app, &data, &mods))
+                .await
+                .ok()
+                .flatten()
+        }
+        _ => None,
+    };
     let profile = {
         let mut p = profile;
         p.jvm_args.retain(|a| {
@@ -955,6 +965,7 @@ pub async fn install_and_launch(
         }
         if p.loader == Loader::Ornithe {
             let mut add_mods: Vec<std::path::PathBuf> = ornithe_pylon.into_iter().collect();
+            add_mods.extend(ornithe_dusk);
             add_mods.extend(dusk_plus.iter().cloned());
             let mut seen = std::collections::HashSet::new();
             add_mods.retain(|jar| seen.insert(jar.clone()));

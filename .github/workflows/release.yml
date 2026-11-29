@@ -74,6 +74,13 @@ jobs:
         run: |
           JAVA_HOME="$JAVA_HOME_21_X64" ./gradlew build --console=plain
           cp build/libs/duskclient-1.8.9-*.jar ../launcher/src-tauri/resources/duskclient-1.8.9.jar
+      # the same modules on Ornithe; its build copies the jar into the
+      # resources as duskclient-1.8.9-ornithe.jar (installToLauncher)
+      - name: Build the 1.8.9 Ornithe client jar
+        working-directory: client-mod-ornithe
+        run: |
+          ./gradlew build --console=plain
+          test -f ../launcher/src-tauri/resources/duskclient-1.8.9-ornithe.jar
           ls -la ../launcher/src-tauri/resources/*.jar
       - uses: actions/upload-artifact@v4
         with:

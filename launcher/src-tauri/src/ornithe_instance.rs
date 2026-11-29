@@ -1,13 +1,40 @@
 //! The 1.8.9 Ornithe instance: Fabric Loader on Ornithe (see `ornithe.rs` in
-//! core), Dusk+ on top when it's turned on, and a performance set from
-//! Modrinth. Every mod is fetched from Modrinth by pinned version id when the
-//! instance is made; none ships with the launcher.
+//! core), DuskClient's Ornithe build (client-mod-ornithe), Dusk+ on top when
+//! it's turned on, and a performance set from Modrinth. The Modrinth mods are
+//! fetched by pinned version id when the instance is made. DuskClient ships
+//! with the launcher and goes in at launch, like on Fabric (`dusk_client_jar`).
 
 use crate::appstate::AppState;
 use crate::commands::{dto, new_profile, ProfileDto};
 use fasterlauncher_core::{ornithe, profile::Loader};
 use serde::Serialize;
-use tauri::{AppHandle, State};
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager, State};
+
+/// DuskClient's 1.8.9 Ornithe build, a Tauri resource like the Fabric jars.
+pub const DUSK_JAR: &str = "duskclient-1.8.9-ornithe.jar";
+
+/// The DuskClient jar an Ornithe launch hands the loader through
+/// `-Dfabric.addMods`, so nothing is copied into the instance. None when the
+/// instance has its own copy in mods/ (it would load twice), when the player
+/// turned that copy off, or when this launcher build has no jar.
+pub fn dusk_client_jar(app: &AppHandle, data_dir: &Path, mods_dir: &Path) -> Option<PathBuf> {
+    if mods_dir.join(format!("{DUSK_JAR}.disabled")).exists()
+        || crate::mods::fabric_mod_ids(mods_dir).contains("duskclient")
+    {
+        return None;
+    }
+    let mut candidates = Vec::new();
+    if let Ok(res) = app.path().resource_dir() {
+        candidates.push(res.join("resources").join(DUSK_JAR));
+        candidates.push(res.join(DUSK_JAR));
+    }
+    if cfg!(debug_assertions) {
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources").join(DUSK_JAR));
+    }
+    candidates.push(data_dir.join(DUSK_JAR));
+    candidates.into_iter().find(|p| p.is_file())
+}
 
 /// What goes in mods/, by Modrinth version id. The first two are needed for
 /// the game to start at all: Pylon stands in for LWJGL 2, and the Ornithe

@@ -85,3 +85,13 @@ tasks.processResources {
     inputs.property("version", project.version)
     filesMatching("fabric.mod.json") { expand("version" to project.version) }
 }
+
+// Copy the finished jar into the launcher's Tauri resources, where the
+// launcher picks it up for 1.8.9 Ornithe launches (src-tauri/src/ornithe_instance.rs).
+val installToLauncher = tasks.register<Copy>("installToLauncher") {
+    // remapJar isn't a Jar task in this Loom, so take its outputs
+    from(tasks.named("remapJar")) { include("*.jar") }
+    into(rootProject.file("../launcher/src-tauri/resources"))
+    rename { "duskclient-1.8.9-ornithe.jar" }
+}
+tasks.named("build") { finalizedBy(installToLauncher) }
