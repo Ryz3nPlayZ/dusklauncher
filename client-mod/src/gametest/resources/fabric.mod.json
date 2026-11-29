@@ -6,6 +6,7 @@
   "environment": "client",
   "entrypoints": {
     "fabric-client-gametest": [
+      "dev.dusk.client.gametest.PerfGameTest",
       "dev.dusk.client.gametest.MixinAuditGameTest",
       "dev.dusk.client.gametest.MinimapGameTest",
       "dev.dusk.client.gametest.CosmeticsGameTest",

@@ -62,6 +62,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 9.7.1
+      # every job starts on an empty Gradle cache and they all hit Maven
+      # Central at once: resolve first, retried, so a 429 doesn't fail the run
+      - name: Fetch the build's dependencies
+        working-directory: client-mod
+        run: ../tools/ci/gradle-retry.sh gradle help -Pmc=26.3 --console=plain
       - name: Build the client jars
         working-directory: client-mod
         run: |
@@ -69,6 +74,9 @@ jobs:
           for mc in 1.21.1 1.21.3 1.21.4 1.21.5 1.21.8 1.21.10 1.21.11 26.1 26.2 26.3; do
             gradle build -Pmc=$mc -x test --console=plain
           done
+      - name: Fetch the 1.8.9 build's dependencies
+        working-directory: client-mod-189
+        run: JAVA_HOME="$JAVA_HOME_21_X64" ../tools/ci/gradle-retry.sh ./gradlew help --console=plain
       - name: Build the 1.8.9 client jar
         working-directory: client-mod-189
         run: |
@@ -99,6 +107,9 @@ jobs:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v4
+      - name: Fetch the Dusk+ build's dependencies
+        working-directory: duskplus
+        run: ../tools/ci/gradle-retry.sh ./gradlew :${{ matrix.mc }}-fabric:help --console=plain
       - name: Build the Dusk+ jar
         working-directory: duskplus
         run: |
@@ -166,6 +177,9 @@ jobs:
       # (Fabric API's CI does the same)
       - name: Virtual display + software GL and Vulkan
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Fetch the build's dependencies
+        working-directory: client-mod
+        run: ../tools/ci/gradle-retry.sh gradle help -Pmc=${{ matrix.mc }} --console=plain
       - name: Run the client gametests
         working-directory: client-mod
         # a game with no backend shows a modal error box and waits on it
