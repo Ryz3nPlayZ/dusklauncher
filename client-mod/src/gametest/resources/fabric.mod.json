@@ -5,6 +5,9 @@
   "name": "DuskClient game tests",
   "environment": "client",
   "entrypoints": {
+    "client": [
+      "dev.dusk.client.gametest.PerfClock"
+    ],
     "fabric-client-gametest": [
       "dev.dusk.client.gametest.PerfGameTest",
       "dev.dusk.client.gametest.MixinAuditGameTest",

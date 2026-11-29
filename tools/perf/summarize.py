@@ -15,7 +15,11 @@ from pathlib import Path
 # whatever the mods do; CPU and allocation on the render thread are the cost
 FIELDS = [
     ("render_cpu_ms_per_tick", "render thread CPU ms per tick", 2),
+    ("render_cpu_ms_per_frame", "render thread CPU ms per frame", 2),
+    ("fps_mean", "frames per second (capped, see dusk.perf.fps)", 0),
     ("render_alloc_kb_per_tick", "render thread KB allocated per tick", 0),
+    ("game_loaded_ms", "launch to resources loaded (ms)", 0),
+    ("startup_hold_ms", "then until the loading screen is gone (ms)", 0),
     ("launch_ms", "launch to first test (ms)", 0),
     ("world_ms", "world create + chunks (ms)", 0),
     ("ms_per_tick_p95", "wall ms per tick, p95 (50 = on pace)", 2),
@@ -37,6 +41,8 @@ def main():
         except ValueError:
             continue
         variant = f.stem.rsplit("-", 1)[0]
+        if data.get("game_loaded_ms", -1) >= 0 and data.get("launch_ms"):
+            data["startup_hold_ms"] = data["launch_ms"] - data["game_loaded_ms"]
         runs.setdefault(variant, []).append(data)
     if not runs:
         print("no perf results found")

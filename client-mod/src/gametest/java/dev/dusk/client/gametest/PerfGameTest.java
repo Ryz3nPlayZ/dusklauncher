@@ -59,6 +59,7 @@ public final class PerfGameTest implements FabricClientGameTest {
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("label", System.getProperty("dusk.perf.label", "?"));
         r.put("launch_ms", ManagementFactory.getRuntimeMXBean().getUptime());
+        r.put("game_loaded_ms", PerfClock.gameLoadedMs);
         dumpLaunchRecording(sibling(json, "-launch.jfr"), r);
         r.put("mods", FabricLoader.getInstance().getAllMods().size());
         r.put("duskplus", FabricLoader.getInstance().isModLoaded("polyplus"));
@@ -76,7 +77,10 @@ public final class PerfGameTest implements FabricClientGameTest {
             o.enableVsync().set(false);
             o.entityShadows().set(false);
             o.inactivityFpsLimit().set(InactivityFpsLimit.MINIMIZED);
-            o.framerateLimit().set(unlimited(o.framerateLimit()));
+            // a fixed cap every set-up reaches, so each renders the same frames
+            // and CPU per tick compares like with like (0 = uncapped)
+            int fps = Integer.getInteger("dusk.perf.fps", 60);
+            o.framerateLimit().set(fps > 0 && accepts(o.framerateLimit(), fps) ? fps : unlimited(o.framerateLimit()));
             BackgroundFps bg = DuskClient.modules().get(BackgroundFps.class);
             if (bg != null) bg.setEnabled(false);
         });
@@ -134,6 +138,7 @@ public final class PerfGameTest implements FabricClientGameTest {
             }
 
             double[] perTick = new double[ticks / step];
+            double fpsSum = 0;
             long runStart = System.nanoTime();
             for (int i = 0; i < perTick.length; i++) {
                 ctx.runOnClient(client -> {
@@ -142,6 +147,7 @@ public final class PerfGameTest implements FabricClientGameTest {
                 long t = System.nanoTime();
                 ctx.waitTicks(step);
                 perTick[i] = (System.nanoTime() - t) / 1e6 / step;
+                fpsSum += ctx.computeOnClient(Minecraft::getFps);
             }
             long runNs = System.nanoTime() - runStart;
 
@@ -164,7 +170,11 @@ public final class PerfGameTest implements FabricClientGameTest {
             r.put("ms_per_tick_mean", Arrays.stream(perTick).average().orElse(0));
             r.put("ms_per_tick_p50", pct(sorted, 0.50));
             r.put("ms_per_tick_p95", pct(sorted, 0.95));
+            double fps = fpsSum / perTick.length;
+            double frames = fps * runNs / 1e9;
+            r.put("fps_mean", fps);
             r.put("render_cpu_ms_per_tick", cpu0 < 0 || cpu1 < 0 ? -1 : (cpu1 - cpu0) / 1e6 / (perTick.length * step));
+            r.put("render_cpu_ms_per_frame", cpu0 < 0 || cpu1 < 0 || frames <= 0 ? -1 : (cpu1 - cpu0) / 1e6 / frames);
             r.put("render_alloc_kb_per_tick", alloc0 < 0 || alloc1 < 0 ? -1 : (alloc1 - alloc0) / 1024.0 / (perTick.length * step));
             r.put("gc_count", gc1[0] - gc0[0]);
             r.put("gc_ms", gc1[1] - gc0[1]);
