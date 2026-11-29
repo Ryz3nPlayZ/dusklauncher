@@ -375,16 +375,8 @@ object LobbyScene {
 
     @Volatile
     private var swappedIn = false
-    //? if > 1.8.9 {
-    @Volatile
+    //? if > 1.8.9
     private var cachedRegistries: LobbyRegistries? = null
-
-    // the worldgen registries a scene needs come from server data, not the
-    // client's resources: loaded while the game's first resource load runs,
-    // the menu doesn't wait on them after it
-    @Volatile
-    private var registriesAhead: CompletableFuture<LobbyRegistries>? = null
-    //?}
     private var selected: LobbyAvatar? = null
     private val focusBlend = LobbyEase()
     private val focusAimX = LobbyEase()
@@ -895,12 +887,13 @@ object LobbyScene {
         }
         val mc = Minecraft.getInstance()
         val generation = loadGeneration
+        val readStart = Util.getNanos()
         CompletableFuture.supplyAsync({
             val root = LobbySceneStore.read(entry)
             check(LobbySnapshot.compatible(root, entry.bundled)) { "Scene ${entry.id} was saved by another game version" }
             val resolved = LobbySnapshot.withDimension(entry, root)
             //? if > 1.8.9 {
-            val registries = cachedRegistries ?: aheadRegistries() ?: LobbyRegistries.load()
+            val registries = cachedRegistries ?: LobbyRegistries.load()
             Loaded(resolved, root, registries)
             //?} else {
             /*Loaded(resolved, root)
@@ -911,6 +904,7 @@ object LobbyScene {
             } else if (error != null) {
                 fail(entry, error)
             } else {
+                LOBBY_LOGGER.info("Lobby scene {} loaded in {} ms", entry.id, (Util.getNanos() - readStart) / 1_000_000)
                 runCatching { enter(mc, loaded) }.onFailure {
                     sceneLevel = live?.level
                     detach(mc)
@@ -919,33 +913,6 @@ object LobbyScene {
             }
         }, LobbyCompat.mainExecutor(mc))
     }
-
-    //? if > 1.8.9 {
-    /** Starts loading the scene registries during the game's first resource load, when the menu is the lobby. */
-    @JvmStatic
-    fun loadRegistriesAhead() {
-        if (registriesAhead != null || cachedRegistries != null || phase != Phase.IDLE) return
-        if (!runCatching { org.polyfrost.polyplus.client.gui.MainMenuReplacement.enabled() }.getOrDefault(false)) return
-        val start = Util.getNanos()
-        registriesAhead = CompletableFuture.supplyAsync({
-            LobbyRegistries.load().also {
-                LOBBY_LOGGER.info("Lobby registries loaded ahead in {} ms", (Util.getNanos() - start) / 1_000_000)
-            }
-        }, Util.ioPool())
-    }
-
-    private fun aheadRegistries(): LobbyRegistries? {
-        val ahead = registriesAhead ?: return null
-        return try {
-            ahead.join()
-        } catch (error: Throwable) {
-            LOBBY_LOGGER.warn("Lobby registries loaded ahead failed, loading them again", error)
-            null
-        } finally {
-            registriesAhead = null
-        }
-    }
-    //?}
 
     private fun fail(entry: LobbySceneEntry, error: Throwable) {
         LOBBY_LOGGER.warn("Scene {} did not load", entry.id, error)
