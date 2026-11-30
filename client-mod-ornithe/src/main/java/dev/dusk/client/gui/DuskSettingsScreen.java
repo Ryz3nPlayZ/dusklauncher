@@ -58,7 +58,8 @@ public class DuskSettingsScreen extends MenuScreen {
             "stopwatch", "resourcepacks", "scoreboard", "bossbar", "tabping",
             "blockhighlight", "backgroundfps", "lowinputlag", "legacycombat", "namehider", "fovchanger", "totems", "crosshairindicator", "itemcounter", "bedwarsresources",
             "skyblockstats", "hypixel", "slotlock", "totemtweaks", "cooldowns", "glintcolor", "itempickups",
-            "scrolltooltips", "bedwarsteams", "bedwarsupgrades", "heightlimit", "bedwarsalerts"));
+            "scrolltooltips", "bedwarsteams", "bedwarsupgrades", "heightlimit", "bedwarsalerts",
+            "saturation", "blockabove", "customtext", "battery", "playercount"));
 
     private enum Tab {
         ALL("All", "All modules", null, Icons.GRID), NEW("New", "New modules", null, Icons.SPARKLE),

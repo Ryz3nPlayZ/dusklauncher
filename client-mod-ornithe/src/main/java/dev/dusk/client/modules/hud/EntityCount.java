@@ -1,0 +1,66 @@
+package dev.dusk.client.modules.hud;
+
+import dev.dusk.client.hud.HudContext;
+import dev.dusk.client.hud.TextHud;
+import dev.dusk.client.module.setting.ChoiceSetting;
+import dev.dusk.client.module.setting.IntSetting;
+import net.minecraft.client.entity.living.player.LocalClientPlayerEntity;
+import net.minecraft.client.world.ClientWorld;
+import net.minecraft.entity.Entity;
+import net.minecraft.entity.ItemEntity;
+import net.minecraft.entity.living.mob.MobEntity;
+
+/** Flex-HUD's Entity Count: loaded entities around you, "Entities: 12 (radius 16)". */
+public class EntityCount extends TextHud {
+    private final IntSetting range = add(new IntSetting("range", "Radius", 16, 1, 512, 1, " blocks"));
+    private final IntSetting yRange = add(new IntSetting("yRange", "Vertical radius", 16, 1, 512, 1, " blocks"));
+    private final ChoiceSetting count = add(new ChoiceSetting("count", "Count", "All", "All", "Mobs", "Items"));
+
+    /** Entities only move once a tick, so the count is redone once a tick rather than every frame. */
+    private long countedAt = Long.MIN_VALUE;
+    private Object countedFor;
+    private int countedWith;
+    private String counted;
+
+    public EntityCount() {
+        super("entities", "Entity Count", "How many entities are loaded around you.");
+        setPosition(150, 60);
+    }
+
+    private String format(int n) {
+        String prefix = count.is("Mobs") ? "Mobs" : count.is("Items") ? "Items" : "Entities";
+        int r = range.get(), y = yRange.get();
+        return prefix + ": " + n + " (" + (r == y ? "radius " + r : "r" + r + " y" + y) + ")";
+    }
+
+    @Override
+    protected String text(HudContext ctx) {
+        ClientWorld world = ctx.level();
+        LocalClientPlayerEntity player = ctx.player();
+        if (world == null || player == null) return null;
+        long now = world.getTime();
+        // the settings are part of the key so editing them while paused still updates
+        int with = (count.index() * 1031 + range.get()) * 1031 + yRange.get();
+        if (now == countedAt && countedFor == world && countedWith == with && counted != null) return counted;
+        countedAt = now;
+        countedFor = world;
+        countedWith = with;
+        return counted = tally(world, player);
+    }
+
+    private String tally(ClientWorld world, LocalClientPlayerEntity player) {
+        double r = range.get(), y = yRange.get();
+        int n = 0;
+        for (Entity e : world.entities) {
+            if (e == player) continue;
+            if (count.is("Mobs") && !(e instanceof MobEntity)) continue;
+            if (count.is("Items") && !(e instanceof ItemEntity)) continue;
+            double dx = e.x - player.x, dz = e.z - player.z;
+            if (dx * dx + dz * dz < r * r && Math.abs(e.y - player.y) < y) n++;
+        }
+        return format(n);
+    }
+
+    @Override
+    protected String sample() { return format(10); }
+}

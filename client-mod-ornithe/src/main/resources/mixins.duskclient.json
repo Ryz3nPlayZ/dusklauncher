@@ -38,7 +38,9 @@
     "events.GameGuiInvoker",
     "events.GameRendererEventsMixin",
     "events.PlayerFovMixin",
-    "events.AttackEventsMixin"
+    "events.AttackEventsMixin",
+    "ItemPickupMixin",
+    "InteractionManagerAccessor"
   ],
   "injectors": {
     "defaultRequire": 1
