@@ -82,6 +82,7 @@ public final class FrameBlendingManager {
     private static MutableTextureInput injectedMainInput = null;
     private static MutableTextureInput injectedPrevInput = null;
     private static boolean accumHasPrevious = false;
+    private static double accumLastTime = -1.0;
 
     private static int targetW = 0;
     private static int targetH = 0;
@@ -339,6 +340,7 @@ public final class FrameBlendingManager {
         if (!accumHasPrevious) {
             copyTexture(main, accumReadTarget);
             accumHasPrevious = true;
+            accumLastTime = currentTimeSeconds();
             return;
         }
 
@@ -354,7 +356,7 @@ public final class FrameBlendingManager {
         GpuBuffer ubo = accumSimpleUBO.put(chain, uniforms, ACCUM_UBO);
 
         try {
-            writeFloatUBO(ubo, strengthToBlendFactor(strength));
+            writeFloatUBO(ubo, frameBlendFactor(strength));
 
             if (injectedMainInput == null) {
                 injectedMainInput = new MutableTextureInput(MAIN_SAMPLER, main);
@@ -377,6 +379,18 @@ public final class FrameBlendingManager {
             if (accumSimpleUBO.resetIfClosed(e)) return;
             throw e;
         }
+    }
+
+    /**
+     * The slider's fade is tuned per 60 fps frame. Applied per rendered frame it dies in a few milliseconds at 200+ fps,
+     * so scale it by the real frame time: the trail lasts the same wall-clock time at any frame rate.
+     */
+    private static float frameBlendFactor(float strength) {
+        double now = currentTimeSeconds();
+        double dt = accumLastTime < 0 ? 1.0 / 60.0 : now - accumLastTime;
+        accumLastTime = now;
+        dt = Math.max(1.0 / 2000.0, Math.min(dt, 0.1));
+        return (float) Math.pow(strengthToBlendFactor(strength), dt * 60.0);
     }
 
     private static float strengthToBlendFactor(float strength) {

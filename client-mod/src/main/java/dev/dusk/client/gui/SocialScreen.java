@@ -120,6 +120,12 @@ public class SocialScreen extends PanelScreen {
         Compat.setScreen(Minecraft.getInstance(), new SocialScreen(parent));
     }
 
+    /** Opens on one friend's chat. */
+    public static void show(@Nullable Screen parent, String uuid) {
+        selected = uuid;
+        show(parent);
+    }
+
     private static ExecutorService single(String name) {
         return Executors.newSingleThreadExecutor(r -> {
             Thread t = new Thread(r, name);
@@ -538,7 +544,7 @@ public class SocialScreen extends PanelScreen {
             note("Click again to leave this world and join " + ip + ".", false);
             return;
         }
-        Screen back = new JoinMultiplayerScreen(new DuskTitleScreen());
+        Screen back = new JoinMultiplayerScreen(DuskLobbyScreen.menu());
         if (inWorld()) Compat.leaveWorld(mc);
         ConnectScreen.startConnecting(back, mc, ServerAddress.parseString(ip), new ServerData(ip, ip, ServerData.Type.OTHER), false, null);
     }

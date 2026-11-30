@@ -90,6 +90,26 @@ public abstract class DuskScreen extends Screen {
         return onScroll(mx, my, dy) || super.mouseScrolled(mx, my, dx, dy);
     }
 
+    // SDL only sends typed characters while text input is on, and 26.3 turns it on just for a
+    // focused vanilla EditBox (or the sign editor). Dusk's own fields read onChar, so the screen
+    // keeps it on while it's open; a vanilla box inside can still take it over and give it back.
+    // Gui.setScreen turns it off again on every screen change.
+
+    @Override
+    public void added() {
+        super.added();
+        this.minecraft.textInputManager().startTextInput(this);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!(getFocused() instanceof net.minecraft.client.gui.components.EditBox)
+                && !(getFocused() instanceof net.minecraft.client.gui.components.MultiLineEditBox)) {
+            this.minecraft.textInputManager().startTextInput(this);  // a no-op while it's already on
+        }
+    }
+
     @Override
     public boolean keyPressed(KeyEvent e) {
         return onKey(e.key(), e.keycode(), e.modifiers()) || super.keyPressed(e);
