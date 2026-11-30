@@ -8,6 +8,10 @@ import dev.dusk.client.modules.misc.Clips;
 import dev.dusk.client.util.Guard;
 import dev.dusk.client.modules.hud.ArmorStatus;
 import dev.dusk.client.modules.hud.BedwarsResources;
+import dev.dusk.client.modules.hud.BedwarsTeams;
+import dev.dusk.client.modules.hud.BedwarsUpgrades;
+import dev.dusk.client.modules.misc.BedwarsAlerts;
+import dev.dusk.client.modules.render.HeightLimit;
 import dev.dusk.client.modules.hud.Clock;
 import dev.dusk.client.modules.hud.ComboDisplay;
 import dev.dusk.client.modules.hud.Coordinates;
@@ -107,6 +111,8 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new LowDurability());
         modules.register(new ItemCounter());
         modules.register(new BedwarsResources());
+        modules.register(new BedwarsTeams());
+        modules.register(new BedwarsUpgrades());
         modules.register(new Coordinates());
         modules.register(new Speed());
         modules.register(new Clock());
@@ -127,6 +133,8 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new Particles());
         modules.register(new Nametags());
         modules.register(new ScoreboardTweaks());
+        modules.register(new HeightLimit());
+        modules.register(new BedwarsAlerts());
         modules.register(new TabPing());
         modules.register(new BlockHighlight());
         modules.register(new MouseTweaks());
