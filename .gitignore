@@ -12,6 +12,7 @@ launcher/dist/
 .gradle/
 build/
 client-mod/run/
+metal-mod/run/
 *.iml
 
 # --- macOS / editors ---
