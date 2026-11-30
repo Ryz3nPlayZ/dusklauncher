@@ -245,6 +245,31 @@ public final class DuskApi {
         dev.dusk.client.config.DuskConfig.save();
     }
 
+    // ---- packs (Modrinth); both block on the network, so Dusk+ calls them off the game thread ----
+
+    public static Object[] packSearch(boolean shaders, String query, int offset) throws java.io.IOException {
+        return PackSearch.search(shaders, query.trim(), offset);
+    }
+
+    @Nullable
+    public static String packInstall(boolean shaders, String id) {
+        return PackSearch.install(shaders, id);
+    }
+
+    /** No Iris on 1.8.9; shader packs there need OptiFine. */
+    public static boolean irisLoaded() {
+        return false;
+    }
+
+    public static void openPackFolder(boolean shaders) {
+        java.nio.file.Path dir = PackSearch.folder(shaders);
+        try {
+            java.nio.file.Files.createDirectories(dir);
+        } catch (java.io.IOException ignored) {
+        }
+        dev.dusk.client.media.ScreenRecorder.openInOs(dir);
+    }
+
     // ---- media (Dusk+'s tabs: 0 screenshots, 1 videos, 2 clips, 3 replays, 4 settings) -------
 
     /** The tab's files, newest first, each {path, title, info}. */

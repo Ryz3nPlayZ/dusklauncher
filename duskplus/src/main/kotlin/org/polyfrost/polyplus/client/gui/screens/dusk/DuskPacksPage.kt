@@ -113,7 +113,7 @@ internal fun DuskPacksPage(header: @Composable () -> Unit) {
             TextButton("Open folder", { DuskMenu.openPackFolder(shaders) })
         }
         if (shaders && DuskMenu.present && !DuskMenu.irisLoaded()) {
-            Text("Shaders need Iris, which isn't installed in this instance.", color = theme.mutedText, style = theme.typography.small)
+            Text("Shaders need Iris (OptiFine on 1.8.9), which isn't in this instance.", color = theme.mutedText, style = theme.typography.small)
         }
         when {
             packs.isEmpty() && loading -> EmptyState("Searching Modrinth…", Modifier.fillMaxSize(), icon = "search")
