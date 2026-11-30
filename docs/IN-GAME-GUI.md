@@ -114,6 +114,33 @@ compiling and by javap-ing their mixin targets against the mapped jars.
    `renderWidget` + narrate; Dusk screens then compose them like vanilla
    `Button`s.
 
+## The lobby (the menu after launch, Nov 2026)
+
+`gui/DuskLobbyScreen.java` replaces the title screen when `DuskConfig.lobby`
+is on (default). Every route back to the menu goes through
+`DuskLobbyScreen.menu()`, which returns the lobby or `DuskTitleScreen`. That
+covers the TitleRouteMixins, AutoReconnect, the replay player, media and
+Social's join. The layout follows OneClient's lobby. It is
+Dusk's own code. When Dusk Plus (`duskplus/`, our GPL-3.0 fork of PolyPlus) is
+installed, this screen yields to its lobby (`yieldsToDuskPlus`); credits are
+in `duskplus/NOTICE`.
+
+| Piece | Where |
+|---|---|
+| Top bar: wordmark, tabs (Home, Friends, Stats, Quests, Wardrobe), shortcut cells, account pill and menu | `DuskLobbyScreen.topBar`, `gui/AccountMenu.java` |
+| Home: welcome, Play or Join the last place, the draggable model (vanilla `PlayerSkinWidget` via `SkinCompat.widget`), cards (clock, friends online, quests, play time) | `DuskLobbyScreen.home` / `cards` |
+| Friends: add by name, requests, online/offline with Message and Join, Open chat | `DuskLobbyScreen.friendsPage` (uses `social/Social`) |
+| Stats: today/week/all time/longest/sessions, a 14-day chart, most played, totals from every world's `stats/<uuid>.json` | `DuskLobbyScreen.statsPage` |
+| Customizer (palette cell): backdrop, music, darken, blur, capture, which cards, back to the classic screen | `DuskLobbyScreen.customizer` |
+| What it remembers: last place, scene, ms per day and per place, sessions | `lobby/LobbyState.java` → `config/duskclient/lobby/state.json` |
+| World backdrop: vanilla's panorama capture a moment after you pause, loaded as a cube map that stands in for the title panorama | `src/mc1_21_11/.../compat/LobbyCompat.java`, `LobbyBackgroundMixin` |
+
+Limits: the backdrop is a still 360° of where you last paused, not a live
+world. 1.21.1–1.21.5 can't do it and fall back to the panorama. Music uses
+vanilla's own tracks (menu, creative, overworld, nether, end, underwater, or
+whichever fits the last place). On versions without
+`Screen.getBackgroundMusic` the choice may not take effect.
+
 ## Title-screen wallpaper (hook exists, fill it in)
 
 `DuskConfig.backgroundPath` (empty = vanilla panorama) +

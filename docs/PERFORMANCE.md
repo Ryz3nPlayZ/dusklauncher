@@ -24,6 +24,25 @@ of them do the same job twice, and DuskClient replaces the mods that would
 otherwise add their own hooks (zoom, freelook, fullbright, ping, AppleSkin,
 shulker previews, crosshair, Dynamic FPS).
 
+Since November 2026 the set also carries the client-side part of
+OneClient's performance lineup. Polydium batches particles and caches GUI
+items, block-entity lighting and F3; ModernFix speeds up startup and saves
+memory; Particle Core and OBE cut particle and block-entity cost;
+ScalableLux replaces the light engine. Gnetum draws the HUD into a
+framebuffer over several frames, and because DuskClient registers its HUD
+as a Fabric `HudElementRegistry` element on 1.21.10+, Gnetum caches it too,
+so DuskClient doesn't need a HUD cache of its own. Ixeris moves rendering
+off the main thread so input polling stops costing frames. Language Reload,
+quick pack, Async Logger and Fast Server Pings trim reloads, logging and
+the server list. On macOS only, Slipstream presents frames through the
+system compositor.
+
+Two things to watch in game: Ixeris replaces the frame limiter, and
+DuskClient's Low Input Lag module puts a GL fence at the end of each frame,
+so the two should be checked together; and Slipstream changes how frames
+reach the screen on macOS, so frame pacing with Low Input Lag on should be
+checked there too.
+
 **Video defaults** (`modpacks::seed_dusk_defaults`) are applied only when a
 Dusk instance is created. `options.txt` is written only if the instance
 doesn't have one yet. Two Sodium settings are also set: a CPU render-ahead

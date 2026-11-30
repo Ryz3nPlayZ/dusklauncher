@@ -39,3 +39,4 @@ launcher/src-tauri/resources/*.jar
 
 # tsc incremental cache
 *.tsbuildinfo
+launcher/src-tauri/target/
