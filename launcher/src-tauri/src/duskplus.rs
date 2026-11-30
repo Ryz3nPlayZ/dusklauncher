@@ -77,12 +77,32 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
     if have(MOD_ID) {
         return Vec::new();
     }
-    let Some(fork) = fork_jar(state, target).await else {
+    // The fork and every library are looked up at once: each library is a
+    // Modrinth round trip (up to 25 s when Modrinth is slow), and one after
+    // another they held the launch for all four.
+    // 1.8.9 runs on Ornithe: its libraries are pinned below, and e4mc has no build for it
+    let legacy = target == LEGACY;
+    let need = |id: &str| !legacy && !have(id);
+    let (fork, a, b, c, relay) = tokio::join!(
+        fork_jar(state, target),
+        library(state, LIBS[0], game_version, need(LIBS[0].0)),
+        library(state, LIBS[1], game_version, need(LIBS[1].0)),
+        library(state, LIBS[2], game_version, need(LIBS[2].0)),
+        async {
+            // e4mc, so a world hosted from the social screen gets an address
+            // friends can join. It sits idle until a world is opened to LAN.
+            match need(crate::hosting::E4MC_MOD_ID) {
+                true => Some(crate::hosting::relay_jar(state, game_version).await),
+                false => None,
+            }
+        },
+    );
+    let Some(fork) = fork else {
         tracing::warn!("Dusk+ for {target} isn't available; launching without it");
         return Vec::new();
     };
     let mut out = vec![fork];
-    if target == LEGACY {
+    if legacy {
         for (mod_id, version) in LIBS_1_8_9 {
             if have(mod_id) {
                 continue;
@@ -96,25 +116,20 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
             }
         }
     }
-    for (mod_id, project) in LIBS.iter().copied().filter(|_| target != LEGACY) {
-        if have(mod_id) {
-            continue;
-        }
-        match library_jar(state, project, game_version).await {
-            Some(jar) => out.push(jar),
-            None => {
+    for lib in [a, b, c] {
+        match lib {
+            Lib::Theirs => {}
+            Lib::Ours(jar) => out.push(jar),
+            Lib::Missing(project) => {
                 tracing::warn!("could not get {project} for {game_version}; launching without Dusk+");
                 return Vec::new();
             }
         }
     }
-    // e4mc, so a world hosted from the social screen gets an address friends
-    // can join. It sits idle until a world is opened to LAN. (No build for 1.8.9.)
-    if target != LEGACY && !have(crate::hosting::E4MC_MOD_ID) {
-        match crate::hosting::relay_jar(state, game_version).await {
-            Some(jar) => out.push(jar),
-            None => tracing::warn!("could not get e4mc for {game_version}; in-game hosting will have no address"),
-        }
+    match relay {
+        Some(Some(jar)) => out.push(jar),
+        Some(None) => tracing::warn!("could not get e4mc for {game_version}; in-game hosting will have no address"),
+        None => {}
     }
     // No Polydium here: added to every instance it moved the game onto its
     // Vulkan backend, which crashed with Astra and Iris shaders, and its
@@ -439,10 +454,59 @@ async fn fork_jar(state: &AppState, target: &str) -> Option<PathBuf> {
     }
 }
 
+/// One of Dusk+'s libraries for this launch.
+enum Lib {
+    /// Not wanted: the instance has its own copy, which stands in for ours,
+    /// or the build doesn't use it (1.8.9).
+    Theirs,
+    Ours(PathBuf),
+    /// Neither a download nor an earlier copy: the Modrinth project.
+    Missing(&'static str),
+}
+
+async fn library(state: &AppState, (_, project): (&str, &'static str), game_version: &str, needed: bool) -> Lib {
+    if !needed {
+        return Lib::Theirs;
+    }
+    match library_jar(state, project, game_version).await {
+        Some(jar) => Lib::Ours(jar),
+        None => Lib::Missing(project),
+    }
+}
+
+/// How long a library this launcher build fetched counts as current. Inside
+/// it, launches use the copy on disk without asking Modrinth again.
+const RECHECK_AFTER: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+const CHECKED: &str = ".checked";
+
+/// The jar in `dir` if this launcher build asked Modrinth about it less than
+/// [`RECHECK_AFTER`] ago. A new launcher build asks again at once, so a Dusk+
+/// that needs a newer library never starts next to an old one.
+pub(crate) fn fresh_jar(dir: &Path) -> Option<PathBuf> {
+    let stamp = dir.join(CHECKED);
+    let age = std::fs::metadata(&stamp).ok()?.modified().ok()?.elapsed().ok()?;
+    if age > RECHECK_AFTER || std::fs::read_to_string(&stamp).ok()?.trim() != env!("CARGO_PKG_VERSION") {
+        return None;
+    }
+    let mut jars = jars_in(dir);
+    match jars.len() {
+        1 => jars.pop(),
+        _ => None,
+    }
+}
+
+/// Notes that the jar in `dir` is the newest Modrinth had just now.
+pub(crate) fn mark_fresh(dir: &Path) {
+    let _ = std::fs::write(dir.join(CHECKED), env!("CARGO_PKG_VERSION"));
+}
+
 /// The newest Modrinth build of a library for `game_version`, kept in
 /// `tools/duskplus/libs/<project>/<version>/`, replaced when a newer one is out.
 async fn library_jar(state: &AppState, project: &str, game_version: &str) -> Option<PathBuf> {
     let dir = state.data_dir.join("tools").join("duskplus").join("libs").join(safe(project)).join(safe(game_version));
+    if let Some(jar) = fresh_jar(&dir) {
+        return Some(jar);
+    }
     let fetched = async {
         let ver = mr::project_version_for_loader(&state.client, project, game_version, Some("fabric"))
             .await
@@ -464,6 +528,7 @@ async fn library_jar(state: &AppState, project: &str, game_version: &str) -> Opt
             for old in jars_in(&dir).into_iter().filter(|p| *p != jar) {
                 let _ = std::fs::remove_file(old);
             }
+            mark_fresh(&dir);
             Some(jar)
         }
         Err(e) => {
@@ -613,6 +678,32 @@ mod tests {
         let ours = vec![serde_json::json!({"id": "polyplus", "version": "2.4.1", "depends": {"osl-keybinds": "*"}})];
         assert_eq!(clash(&theirs, &ours), None);
         assert!(clash(&[], &ours).is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reuses_a_library_checked_recently_by_this_build() {
+        let dir = std::env::temp_dir().join(format!("duskplus-fresh-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let jar = dir.join("oneconfig-1.9.5.jar");
+        std::fs::write(&jar, b"jar").unwrap();
+        // never checked
+        assert_eq!(fresh_jar(&dir), None);
+        mark_fresh(&dir);
+        assert_eq!(fresh_jar(&dir), Some(jar.clone()));
+        // checked by another launcher build
+        std::fs::write(dir.join(CHECKED), "0.0.1").unwrap();
+        assert_eq!(fresh_jar(&dir), None);
+        // checked too long ago
+        mark_fresh(&dir);
+        let old = std::time::SystemTime::now() - RECHECK_AFTER - std::time::Duration::from_secs(60);
+        std::fs::File::options().write(true).open(dir.join(CHECKED)).unwrap().set_modified(old).unwrap();
+        assert_eq!(fresh_jar(&dir), None);
+        // two jars: not sure which is current
+        mark_fresh(&dir);
+        std::fs::write(dir.join("oneconfig-1.9.4.jar"), b"jar").unwrap();
+        assert_eq!(fresh_jar(&dir), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

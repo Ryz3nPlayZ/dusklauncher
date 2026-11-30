@@ -887,6 +887,7 @@ object LobbyScene {
         }
         val mc = Minecraft.getInstance()
         val generation = loadGeneration
+        val readStart = Util.getNanos()
         CompletableFuture.supplyAsync({
             val root = LobbySceneStore.read(entry)
             check(LobbySnapshot.compatible(root, entry.bundled)) { "Scene ${entry.id} was saved by another game version" }
@@ -903,6 +904,7 @@ object LobbyScene {
             } else if (error != null) {
                 fail(entry, error)
             } else {
+                LOBBY_LOGGER.info("Lobby scene {} loaded in {} ms", entry.id, (Util.getNanos() - readStart) / 1_000_000)
                 runCatching { enter(mc, loaded) }.onFailure {
                     sceneLevel = live?.level
                     detach(mc)
@@ -949,6 +951,7 @@ object LobbyScene {
         } finally {
             building = false
         }
+        LOBBY_LOGGER.info("Lobby scene {} built in {} ms", loaded.entry.id, (Util.getNanos() - buildStart) / 1_000_000)
         currentId = loaded.entry.id
         currentEntry = loaded.entry
         LobbyReveal.next()
@@ -2227,6 +2230,8 @@ object LobbyScene {
         if (!scene.started && ((scene.frames > 30 && sectionsSettled(mc)) || (scene.frames > 2 && Util.getNanos() - scene.builtNanos > START_WAIT_NANOS))) {
             scene.started = true
             scene.startNanos = Util.getNanos()
+            LOBBY_LOGGER.info("Lobby scene started {} ms after it was built ({} frames, sections settled: {})",
+                (scene.startNanos - scene.builtNanos) / 1_000_000, scene.frames, sectionsSettled(mc))
             LobbyCompat.setGameTime(scene.level, 0L)
             if (skipPending) jumpOpening(scene)
         }

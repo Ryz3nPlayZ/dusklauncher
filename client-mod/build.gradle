@@ -180,7 +180,22 @@ if (clientGameTests) {
     sourceSets.named("gametest") { java.srcDir layeredDir.map { it.dir('gametest') } }
     tasks.matching { it.name == 'runClientGameTest' }.configureEach { task ->
         task.doFirst {
-            if (!configurations.vfpJar.isEmpty()) task.jvmArgs "-Dfabric.addMods=${configurations.vfpJar.singleFile}"
+            def extra = []
+            if (!configurations.vfpJar.isEmpty()) extra << configurations.vfpJar.singleFile
+            // -Pperf_mods=<dir>: more mod jars to load (gametest.yml's perf mode adds Dusk+ this way)
+            if (project.hasProperty('perf_mods')) {
+                def dir = file(project.property('perf_mods'))
+                extra.addAll((dir.listFiles() ?: []).findAll { it.name.endsWith('.jar') }.sort { it.name })
+            }
+            if (!extra.isEmpty()) task.jvmArgs "-Dfabric.addMods=${extra.collect { it.absolutePath }.join(File.pathSeparator)}"
+            // -Pperf_out=<file.json>: PerfGameTest measures this run, writes there and ends it
+            if (project.hasProperty('perf_out')) {
+                def out = file(project.property('perf_out'))
+                task.jvmArgs "-Ddusk.perf.out=${out.absolutePath}",
+                        "-Ddusk.perf.label=${project.findProperty('perf_label') ?: 'run'}",
+                        '-XX:FlightRecorderOptions:stackdepth=256',
+                        '-XX:StartFlightRecording=name=launch,settings=profile'
+            }
         }
     }
 }
