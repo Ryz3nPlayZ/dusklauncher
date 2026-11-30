@@ -321,7 +321,7 @@ public class DuskLobbyScreen extends DuskScreen {
                     case 1 -> select(Tab.FRIENDS);
                     case 2 -> select(Tab.STATS);
                     case 3 -> QuestsScreen.show(this);
-                    default -> open(new WardrobeScreen(this));
+                    default -> WardrobeScreen.show(this);
                 }
             }, null));
             tx += tw[i];

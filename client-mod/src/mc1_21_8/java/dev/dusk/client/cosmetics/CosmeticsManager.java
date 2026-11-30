@@ -207,7 +207,7 @@ public final class CosmeticsManager {
         MinecraftCapesProvider.Profile mcc = null;
         if (entry == null) {
             if (capeId >= 0) LOG.debug("Unknown registry cape {} for {} (older jar?)", capeId, uuid);
-            if (cfg.minecraftCapes && (local || cfg.showOthers)) {
+            if (local ? cfg.minecraftCapesLocal() : cfg.minecraftCapes && cfg.showOthers) {
                 MinecraftCapesProvider.Profile p = MinecraftCapesProvider.fetch(uuid, name);
                 if (p != null && !p.isEmpty()) mcc = p;
             }

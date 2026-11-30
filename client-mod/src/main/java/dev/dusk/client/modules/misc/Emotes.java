@@ -47,7 +47,7 @@ public class Emotes extends Module {
     @Nullable
     public static EmotePose poseFor(Object entity) {
         Emotes m = instance;
-        if (m == null || m.playing == null || !m.enabled()) return null;
+        if (m == null || m.playing == null || !m.enabled() || handedOver()) return null;
         if (entity != Minecraft.getInstance().player) return null;
         return m.playing.sample((System.nanoTime() - m.startNanos) / 1e9);
     }
@@ -56,12 +56,13 @@ public class Emotes extends Module {
     @Nullable
     public static EmoteAnimation playing() {
         Emotes m = instance;
-        return m == null ? null : m.playing;
+        if (m == null || handedOver()) return null;
+        return m.playing;
     }
 
     public static void play(EmoteAnimation emote) {
         Emotes m = instance;
-        if (m == null || !m.enabled()) return;
+        if (m == null || !m.enabled() || handedOver()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
         m.playing = emote;
@@ -92,9 +93,15 @@ public class Emotes extends Module {
         stopPlaying();
     }
 
+    /** Dusk+'s emote engine has the same folder with Molang on top, so ours stays out of its way. */
+    private static boolean handedOver() {
+        return dev.dusk.client.gui.DuskLobbyScreen.yieldsToDuskPlus();
+    }
+
     @Override
     public void tick() {
         Minecraft mc = Minecraft.getInstance();
+        if (handedOver()) { stopPlaying(); wasDown = false; return; }
         boolean down = key.mapping().isDown();
         if (down && !wasDown && mc.player != null && Compat.currentScreen(mc) == null) {
             Compat.setScreen(mc, new EmoteWheelScreen());

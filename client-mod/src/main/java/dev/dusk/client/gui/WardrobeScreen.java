@@ -50,6 +50,8 @@ import java.util.concurrent.Executors;
  * own is marked, a second click sends one, and it stays open for the next.
  */
 public class WardrobeScreen extends PanelScreen {
+    private static final org.slf4j.Logger LOG =
+            org.slf4j.LoggerFactory.getLogger("duskclient/wardrobe");
     private static final String[] TABS = {"SKINS", "CAPES", "ACCESSORIES", "OUTFITS", "STORE"};
     private static final int SKINS = 0, CAPES = 1, ACCESSORIES = 2, OUTFITS = 3, STORE = 4;
     private static final String[] FILTERS = {"ALL", "CAPES", "ACCESSORIES"};
@@ -133,6 +135,24 @@ public class WardrobeScreen extends PanelScreen {
     /** The store, buying for {@code uuid} instead of you. */
     public static void gift(@Nullable Screen parent, String uuid, String name) {
         dev.dusk.client.compat.Compat.setScreen(Minecraft.getInstance(), new WardrobeScreen(parent, uuid, name));
+    }
+
+    /**
+     * Opens the wardrobe: Dusk+'s rack when that mod is loaded (it owns cosmetics now),
+     * else ours over {@code parent}.
+     */
+    public static void show(@Nullable Screen parent) {
+        Minecraft mc = Minecraft.getInstance();
+        if (DuskLobbyScreen.yieldsToDuskPlus()) {
+            try {
+                Class.forName("org.polyfrost.polyplus.client.gui.PolyPlusOneConfigIntegration")
+                        .getMethod("openCosmetics").invoke(null);
+                return;
+            } catch (ReflectiveOperationException | LinkageError e) {
+                LOG.warn("Dusk+'s wardrobe did not open; showing ours", e);
+            }
+        }
+        dev.dusk.client.compat.Compat.setScreen(mc, new WardrobeScreen(parent));
     }
 
     private WardrobeScreen(@Nullable Screen parent, @Nullable String giftTo, String giftName) {

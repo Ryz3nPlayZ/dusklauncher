@@ -207,7 +207,7 @@ public class DuskTitleScreen extends DuskScreen {
         model.setY(top);
         this.addRenderableWidget(model);
         int w = Math.max(btnW, Math.min(mw, px(180, v)));
-        add(bx - w / 2, top + mh + bgap, w, bth, "WARDROBE", null, Theme.Kind.NORMAL, () -> open(new WardrobeScreen(this)));
+        add(bx - w / 2, top + mh + bgap, w, bth, "WARDROBE", null, Theme.Kind.NORMAL, () -> WardrobeScreen.show(this));
     }
 
     private static int px(float css, float v) {

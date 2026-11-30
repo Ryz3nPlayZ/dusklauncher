@@ -3,6 +3,7 @@ package org.polyfrost.polyplus.client.cosmetics.local
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -60,6 +61,10 @@ internal object LocalCatalog {
     private const val LOCAL_HASH = "local"
     private const val FOLDER = "essential/cosmetics"
     private const val EQUIP_FILE = "config/essentialcosmetic.json"
+    /** the launcher's and DuskClient's shared loadout; read once to carry what is worn over */
+    private const val DUSK_LOADOUT_FILE = "config/duskclient.json"
+    /** the equip file's marker that [carryDuskLoadout] has run; a slot name nothing wears */
+    private const val DUSK_CARRIED_SLOT = "dusk:carried"
     /** which definition id each emote was given */
     private const val EMOTE_LEDGER_FILE = "config/polyplus-local-emotes.json"
 
@@ -133,7 +138,9 @@ internal object LocalCatalog {
 
     fun find(id: Int): Pair<LocalCosmetic, LocalLook>? = byDefinition[id]
 
-    fun find(key: String): LocalCosmetic? = byKey[key.lowercase()]
+    fun find(key: String): LocalCosmetic? =
+        // keys are folder names, any case; the equip file writes them uppercased
+        byKey[key] ?: byKey.entries.firstOrNull { it.key.equals(key, ignoreCase = true) }?.value
 
     fun findEmote(id: Int): LocalEmote? = emoteById[id]
 
@@ -190,6 +197,7 @@ internal object LocalCatalog {
             if (scan.skipped.isNotEmpty()) LOGGER.info("Local catalog: {} folder(s) with nothing to draw: {}", scan.skipped.size, scan.skipped)
             if (emoteScan.skipped.isNotEmpty()) LOGGER.info("Local catalog: {} emote folder(s) not read: {}", emoteScan.skipped.size, emoteScan.skipped)
             version++
+            withContext(Dispatchers.IO) { carryDuskLoadout() }
             reapply()
             // the first sync may have run before the folder was read; what the file says still has to go on
             runSuspendCatching { CosmeticService.syncLocalActive() }.onFailure { LOGGER.warn("Could not put the local catalog on", it) }
@@ -212,6 +220,36 @@ internal object LocalCatalog {
             register()
             CosmeticCatalog.setLocalEquipped(equippedFrom(saved))
         }
+    }
+
+    /**
+     * Wears what the launcher put in duskclient.json's loadout, once, so handing the wardrobe
+     * to this rack loses nothing. After it the rack owns what is worn: removing an item there
+     * stays removed even though the launcher rewrites the file each launch.
+     */
+    private fun carryDuskLoadout() {
+        val file = equipsFile()
+        val saved = LocalCatalogFiles.readEquips(file)
+        if (DUSK_CARRIED_SLOT in saved.bySlot) return
+        val loadout = runCatching {
+            val f = File(DUSK_LOADOUT_FILE)
+            if (!f.isFile) return
+            JsonParser.parseString(f.readText()).asJsonObject
+                .getAsJsonObject("cosmetics")?.getAsJsonObject("loadout")
+        }.getOrNull()
+        var out = saved
+        loadout?.get("cape")?.takeIf { it.isJsonPrimitive && it.asInt >= 0 }?.let {
+            byKey["duskclient_cape_${it.asInt}"]?.let { c ->
+                out = LocalCatalogFiles.apply(out, LocalChange(c.slotKey, c.key), ::find)
+            }
+        }
+        loadout?.get("accessories")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { e ->
+            if (e.isJsonPrimitive) byKey["duskclient_${e.asInt}"]?.let { c ->
+                out = LocalCatalogFiles.apply(out, LocalChange(c.slotKey, c.key), ::find)
+            }
+        }
+        // a marker "slot" nothing wears; equippedFrom skips slots the rack does not know
+        LocalCatalogFiles.writeEquips(file, out.copy(bySlot = out.bySlot + (DUSK_CARRIED_SLOT to "true")))
     }
 
     private fun register() {

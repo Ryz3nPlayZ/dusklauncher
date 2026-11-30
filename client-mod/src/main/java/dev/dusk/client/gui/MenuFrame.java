@@ -302,6 +302,7 @@ public final class MenuFrame {
             Compat.setScreen(mc, hub);
             return;
         }
+        if (to == Entry.WARDROBE) { WardrobeScreen.show(hub); return; }
         Compat.setScreen(mc, switch (to) {
             case STYLES -> new StylesScreen(hub);
             case PACKS -> new PackBrowserScreen(hub, PackBrowserScreen.RESOURCE_PACKS);

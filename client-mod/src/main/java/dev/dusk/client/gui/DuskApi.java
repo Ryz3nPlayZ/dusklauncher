@@ -224,6 +224,7 @@ public final class DuskApi {
         Minecraft mc = Minecraft.getInstance();
         if (to.world && mc.level == null) return false;
         Screen from = parent instanceof Screen s ? s : null;
+        if (to == MenuFrame.Entry.WARDROBE) { WardrobeScreen.show(from); return true; }
         // the page's own sidebar and Esc go back through a module window made over parent,
         // which Dusk+ shows as its own window again
         DuskSettingsScreen hub = new DuskSettingsScreen(from);

@@ -7,6 +7,7 @@ import com.google.gson.JsonParser
 import org.polyfrost.polyplus.client.bedrock.geometry.BedrockGeometryParser
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 
 /** One look of a local cosmetic: what the wardrobe calls it, and the PNG drawn with it. */
 internal data class LocalLook(val label: String, val texture: Path)
@@ -187,7 +188,10 @@ internal object LocalCatalogFiles {
         saved.bySlot.forEach { (slot, key) -> out.addProperty(slot, key) }
         saved.looks.forEach { (key, look) -> out.addProperty(LOOK_PREFIX + key, look) }
         Files.createDirectories(file.parent)
-        Files.writeString(file, out.toString())
+        // temp + rename: a crash mid-write must not blank every equip
+        val tmp = file.resolveSibling(file.fileName.toString() + ".tmp")
+        Files.writeString(tmp, out.toString())
+        Files.move(tmp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
     }
 
     /**
