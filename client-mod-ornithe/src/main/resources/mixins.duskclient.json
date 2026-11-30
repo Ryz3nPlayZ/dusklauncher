@@ -30,6 +30,8 @@
     "TitleRouteMixin",
     "PauseMenuMixin",
     "PauseMenuKeyMixin",
+    "BedwarsChatMixin",
+    "BedwarsHeartsMixin",
     "events.MinecraftEventsMixin",
     "events.ScreenEventsMixin",
     "events.GameGuiEventsMixin",

@@ -38,6 +38,8 @@ Modules
 - Custom Block Highlight (CBH): outline/fill/through-walls selection box,
   behaviour only.
 - BactroMod (Low Fire): lowered first-person fire, behaviour only.
+- HyBedWars (OneClient): Bed Wars teams and upgrades HUDs, height-limit
+  sheet, bed/teammate/trap alerts and hardcore hearts, behaviour only.
 - Gamma Utils (Fullbright): uncapped gamma via the lightmap hook, behaviour
   only.
 - natural-motionblur (and Dusk's own 1.21.11 renderer, GPL-3.0): motion blur
