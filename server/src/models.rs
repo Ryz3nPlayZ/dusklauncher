@@ -16,15 +16,15 @@
 //! * Everything in the catalog is free, unless the manifest gives an item an `id` and a `price`:
 //!   then it is bought with coins like any other item, and has to be owned to be worn.
 
-use std::collections::{BTreeMap, HashMap};
-use std::path::{Path, PathBuf};
+use std::collections::{BTreeSet, HashMap};
+use std::path::Path;
 
 use axum::body::{Body, Bytes};
-use axum::extract::{Path, State};
+use axum::extract::{Path as AxumPath, State};
 use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::{bad, ApiError, Shared};
@@ -98,6 +98,7 @@ impl ModelCatalog {
         self.archive.is_none()
     }
 
+    #[allow(dead_code)] // a manifest-size probe for logs and tests
     pub fn len(&self) -> usize {
         self.items.len()
     }
@@ -167,7 +168,7 @@ pub async fn get_manifest(State(app): State<Shared>, headers: HeaderMap) -> Resu
 }
 
 /// `GET /v1/catalog/models/{version}`: the archive, by the name its manifest gives it.
-pub async fn get_archive(State(app): State<Shared>, Path(version): Path<String>) -> Result<Response, ApiError> {
+pub async fn get_archive(State(app): State<Shared>, AxumPath(version): AxumPath<String>) -> Result<Response, ApiError> {
     if app.models.is_empty() {
         return Err(ApiError(StatusCode::NOT_FOUND, "no model catalog".into()));
     }
@@ -196,9 +197,10 @@ fn matches_etag(headers: &HeaderMap, etag: &str) -> bool {
 impl ModelCatalog {
     /// Checks the `models` of a loadout about to be saved: a slot wears one cosmetic of that
     /// slot, a look is one the cosmetic has, and an item with a price is owned.
-    fn check_loadout(&self, models: &Value, owned: &BTreeSet<u32>) -> Result<(), ApiError> {
+    pub(crate) fn check_loadout(&self, models: &Value, owned: &BTreeSet<u32>) -> Result<(), ApiError> {
         if self.is_empty() {
-            return Err(ApiError::StatusCode_NO_CATALOG_PLACEHOLDER());
+            // nothing to check against; a server without DUSK_MODELS simply accepts the keys
+            return Ok(());
         }
         let refused = |what: &str| bad(format!("loadout.models {what}"));
         let entries = models.as_object().ok_or_else(|| refused("must be an object"))?;
@@ -216,7 +218,7 @@ impl ModelCatalog {
                 continue;
             }
             let item = self.items.get(&key).ok_or_else(|| refused("names an item that is not in the catalog"))?;
-            if item.kind != Kind::Cosmetic || item.slot.as_deref() != Some(entry.to_uppercase()).map(str::to_string).as_deref() {
+            if item.kind != Kind::Cosmetic || item.slot.as_deref() != Some(entry.to_uppercase().as_str()) {
                 return Err(refused("wears an item outside its slot"));
             }
             if let (Some(id), Some(price)) = (item.id, item.price) {

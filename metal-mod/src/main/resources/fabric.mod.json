@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "duskmetal",
+  "version": "${version}",
+  "name": "Dusk Metal",
+  "description": "Renders Minecraft with Apple Metal instead of OpenGL on Apple silicon Macs.",
+  "authors": ["Dusk"],
+  "license": "MIT",
+  "environment": "client",
+  "mixins": ["duskmetal.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "1.21.11",
+    "java": ">=25"
+  }
+}

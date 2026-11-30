@@ -1,0 +1,87 @@
+// Dusk Metal: renders Minecraft 1.21.11 with Apple Metal instead of OpenGL.
+// The native backend (src/main/native) is Mine2Metal's (MIT, see NOTICE);
+// the Java side adapts it to 1.21.11's GpuDevice interfaces.
+plugins {
+    id 'fabric-loom' version '1.17.20'
+}
+
+version = "${project.mod_version}+${project.minecraft_version}"
+group = 'dev.dusk'
+base { archivesName = 'duskmetal' }
+
+repositories {
+    mavenCentral()
+}
+
+def lwjgl = project.lwjgl_version
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // GLSL -> SPIR-V (shaderc) and SPIR-V -> MSL (SPIRV-Cross), at the game's LWJGL version
+    implementation "org.lwjgl:lwjgl-shaderc:${lwjgl}"
+    implementation "org.lwjgl:lwjgl-spvc:${lwjgl}"
+    runtimeOnly "org.lwjgl:lwjgl-shaderc:${lwjgl}:natives-macos-arm64"
+    runtimeOnly "org.lwjgl:lwjgl-spvc:${lwjgl}:natives-macos-arm64"
+    include "org.lwjgl:lwjgl-shaderc:${lwjgl}"
+    include "org.lwjgl:lwjgl-spvc:${lwjgl}"
+    include "org.lwjgl:lwjgl-shaderc:${lwjgl}:natives-macos-arm64"
+    include "org.lwjgl:lwjgl-spvc:${lwjgl}:natives-macos-arm64"
+}
+
+loom {
+    runs {
+        client {
+            // FFM downcalls are restricted methods
+            vmArg '--enable-native-access=ALL-UNNAMED'
+            // dev profiling: DUSKMETAL_JFR=/path/rec.jfr records a CPU profile of the run
+            if (System.getenv('DUSKMETAL_JFR')) {
+                vmArg "-XX:StartFlightRecording=filename=${System.getenv('DUSKMETAL_JFR')},settings=profile"
+            }
+        }
+    }
+}
+
+// FSR shaders: AMD's GLSL translated to MSL and embedded as C (glslangValidator and spirv-cross from Homebrew).
+tasks.register('buildFsrShaders', Exec) {
+    def outputDirectory = layout.buildDirectory.dir('fsr-shaders')
+    inputs.dir('third_party/fidelityfx-1.1.4')
+    inputs.dir('src/main/native/fsr/glsl')
+    inputs.files('scripts/build-fsr-shaders.sh', 'scripts/build-fsr-embedded.sh')
+    outputs.file(outputDirectory.map { it.file('fsr_shaders.c') })
+    commandLine 'sh', 'scripts/build-fsr-embedded.sh', outputDirectory.get().asFile.absolutePath
+}
+
+tasks.register('buildNative', Exec) {
+    def sources = fileTree('src/main/native') { include '**/*.m', '**/*.mm', '**/*.h', '**/*.metal' }
+    def output = layout.buildDirectory.file('native/libmine2metal.dylib')
+    def shaders = layout.buildDirectory.file('fsr-shaders/fsr_shaders.c')
+    def minVersion = project.macos_min_version
+    dependsOn 'buildFsrShaders'
+    inputs.files(sources)
+    inputs.dir('third_party/fidelityfx-1.1.4')
+    inputs.files('scripts/build-native.sh')
+    inputs.file(shaders)
+    outputs.file(output)
+    doFirst { output.get().asFile.parentFile.mkdirs() }
+    commandLine 'sh', 'scripts/build-native.sh', output.get().asFile.absolutePath, minVersion, shaders.get().asFile.absolutePath
+}
+
+processResources {
+    def version = project.version
+    inputs.property 'version', version
+    filesMatching('fabric.mod.json') { expand 'version': version }
+    from(tasks.named('buildNative')) { into 'natives/macos-arm64' }
+    from('LICENSE-mine2metal') { into 'META-INF/licenses'; rename { 'mine2metal-LICENSE.txt' } }
+    from('third_party/fidelityfx-1.1.4/LICENSE.txt') { into 'META-INF/licenses'; rename { 'AMD-FidelityFX-SDK-LICENSE.txt' } }
+    from('NOTICE') { into 'META-INF/licenses'; rename { 'duskmetal-NOTICE.txt' } }
+}
+
+tasks.withType(JavaCompile).configureEach { it.options.release = 25 }
+java {
+    sourceCompatibility = JavaVersion.VERSION_25
+    targetCompatibility = JavaVersion.VERSION_25
+}

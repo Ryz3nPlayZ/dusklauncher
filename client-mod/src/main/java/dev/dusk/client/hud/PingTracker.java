@@ -20,7 +20,7 @@ public final class PingTracker {
     private static final Deque<Long> pings = new ArrayDeque<>();
     private static long sum;
     private static long lastSent;
-    private static long lastPongAt;
+    private static volatile long lastPongAt;
 
     private PingTracker() {}
 
@@ -49,9 +49,12 @@ public final class PingTracker {
 
     /** The local player's latency: our measurement when fresh, the given value otherwise. */
     public static int ownLatency(int serverReported) {
-        long now = System.currentTimeMillis();
-        if (!probeAlive(now)) return serverReported;
+        // one lock for freshness and the average: reset() runs on the netty thread and can
+        // clear the deque between two separate checks, which would divide by zero
         synchronized (PingTracker.class) {
+            if (pings.isEmpty() || System.currentTimeMillis() - lastPongAt >= PONG_STALE_MS) {
+                return serverReported;
+            }
             return (int) (sum / pings.size());
         }
     }

@@ -169,13 +169,15 @@ public final class LobbyState {
         else pausedTicks = 0;
         DuskConfig cfg = DuskConfig.get();
         if (pausedTicks == PAUSE_TICKS && cfg.lobby && cfg.lobbyCapture && "world".equals(cfg.lobbyBackdrop)
+                // Dusk+'s lobby has its own backdrop; capturing for one nothing will ever show
+                && !dev.dusk.client.gui.DuskLobbyScreen.yieldsToDuskPlus()
                 && LobbyCompat.backdropSupported() && now - lastCapture > CAPTURE_EVERY_MS) {
             lastCapture = now;
             capture(mc);
         }
     }
 
-    /** Takes the 360° now; vanilla writes the six faces off the render thread a moment later. */
+    /** Takes the 360° now; the six faces are written synchronously on this thread, one scene render each. */
     public static void capture(Minecraft mc) {
         try {
             Files.createDirectories(dir().resolve("screenshots"));

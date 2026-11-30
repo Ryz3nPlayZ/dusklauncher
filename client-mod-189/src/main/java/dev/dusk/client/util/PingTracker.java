@@ -145,6 +145,8 @@ public final class PingTracker {
                     sleep(interval);
                 }
             } finally {
+                // mark the probe dead so measure() replaces it instead of reading a frozen average
+                running = false;
                 close();
             }
         }

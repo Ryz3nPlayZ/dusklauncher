@@ -45,6 +45,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod groups;
+mod models;
 mod party;
 mod quests;
 mod voice;
@@ -151,6 +152,7 @@ struct App {
     db: Mutex<Connection>,
     http: reqwest::Client,
     catalog: BTreeMap<u32, PricedItem>,
+    models: models::ModelCatalog,
     codes: BTreeMap<String, i64>,
     dev_auth: bool,
     voice: Mutex<voice::Hub>,
@@ -740,9 +742,10 @@ fn loadout_ids(loadout: &Map<String, Value>) -> Result<BTreeSet<u32>, ApiError> 
         Ok(())
     };
     for (slot, v) in loadout {
-        if slot == "settings" {
+        if slot == "settings" || slot == "models" {
+            // `models` wears cosmetics by key (ModelCatalog::check_loadout), not by id
             if !v.is_object() {
-                return Err(bad("loadout.settings must be an object"));
+                return Err(bad(format!("loadout.{slot} must be an object")));
             }
             continue;
         }
@@ -770,6 +773,9 @@ async fn put_loadout(
     let wanted = loadout_ids(&loadout)?;
     let db = app.db.lock().unwrap();
     let have: BTreeSet<u32> = owned_ids(&db, &uuid)?.into_iter().collect();
+    if let Some(models) = loadout.get("models") {
+        app.models.check_loadout(models, &have)?;
+    }
     if let Some(missing) = wanted.difference(&have).next() {
         let name = app.catalog.get(missing).map(|i| i.name.as_str()).unwrap_or("that");
         return Err(ApiError(StatusCode::FORBIDDEN, format!("you don't own {name}")));
@@ -2142,6 +2148,12 @@ async fn main() {
             }
         }
     }
+    let models_catalog = models::ModelCatalog::load(std::env::var("DUSK_MODELS").unwrap_or_else(|_| "models".into()));
+    let mut priced = load_catalog();
+    // everything in the model catalog is free unless the manifest prices it (models.rs header)
+    for (id, name, price) in models_catalog.priced() {
+        priced.insert(id, PricedItem { id, kind: "cosmetic", name: name.to_string(), animated: false, price: price as i64 });
+    }
     let app = Arc::new(App {
         db: Mutex::new(open_db(&db_path)),
         http: reqwest::Client::builder()
@@ -2149,7 +2161,8 @@ async fn main() {
             .timeout(Duration::from_secs(10))
             .build()
             .expect("http client"),
-        catalog: load_catalog(),
+        catalog: priced,
+        models: models_catalog,
         codes,
         dev_auth: std::env::var("DUSK_DEV_AUTH").as_deref() == Ok("1"),
         voice: Mutex::new(voice::Hub::default()),
@@ -2163,6 +2176,8 @@ async fn main() {
     let router = Router::new()
         .route("/health", get(health))
         .route("/v1/catalog", get(catalog))
+        .route("/v1/catalog/models", get(models::get_manifest))
+        .route("/v1/catalog/models/{version}", get(models::get_archive))
         .route("/v1/auth/minecraft", post(auth_minecraft))
         .route("/v1/auth/dev", post(auth_dev))
         .route("/v1/auth/offline", post(auth_offline))

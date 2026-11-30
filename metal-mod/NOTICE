@@ -1,0 +1,10 @@
+Dusk Metal includes code from these projects:
+
+Mine2Metal (src/main/native, and the Java backend classes in dev.dusk.metal
+adapted from dev.mine2metal.metal)
+  MIT License, Copyright (c) 2026 Ahmad Naufal
+  Full text: LICENSE-mine2metal
+
+AMD FidelityFX SDK 1.1.4 (third_party/fidelityfx-1.1.4, compiled into the dylib)
+  MIT License, Copyright (c) Advanced Micro Devices, Inc.
+  Full text: third_party/fidelityfx-1.1.4/LICENSE.txt
