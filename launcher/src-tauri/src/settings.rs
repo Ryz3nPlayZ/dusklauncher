@@ -16,6 +16,10 @@ pub struct Settings {
     pub muted: bool,
     pub reduce_motion: bool,
     pub fps_cap: u32, // 30 | 60 | 0 (0 = static)
+    /// NO LAG: a still backdrop, a captured skin instead of a live render,
+    /// and no blur, animation or transitions, for weak machines
+    #[serde(default)]
+    pub no_lag: bool,
     pub selected_profile_id: Option<String>,
     pub memory_mb: u32,
     pub default_jvm_args: String,
@@ -121,6 +125,7 @@ impl Default for Settings {
             muted: false,
             reduce_motion: false,
             fps_cap: 30,
+            no_lag: false,
             selected_profile_id: None,
             memory_mb: 4096,
             default_jvm_args: fasterlauncher_core::profile::default_jvm_args().join(" "),

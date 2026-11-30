@@ -564,6 +564,13 @@ pub fn update_problems(mods_dir: &std::path::Path, old: &str, new: &str, game: &
     new_problems(&jars, old, new, Some(game))
 }
 
+/// Each enabled jar in `mods_dir` whose `breaks` names another one there in
+/// a version it rules out, as (that jar's file, the other's file).
+pub fn clashes(mods_dir: &std::path::Path) -> Vec<(String, String)> {
+    let jars: Vec<Jar> = read_folder(mods_dir).into_iter().filter(|j| j.enabled).collect();
+    find_problems(&jars, None).clashes.into_iter().map(|c| (c.file, c.other_file)).collect()
+}
+
 /// The version in a new file's name, read the way the installed file's name
 /// holds its version: `sodium-fabric-0.8.12+mc1.21.11.jar` at 0.8.12 makes
 /// `sodium-fabric-0.8.14+mc1.21.11.jar` 0.8.14. None when the names don't

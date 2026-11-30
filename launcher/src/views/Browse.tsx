@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { DownloadSimple, Heart, ListBullets, SquaresFour } from '@phosphor-icons/react';
 import PixelGlyph from '../components/px/PixelGlyph';
 import { PxBox, PxButton, TT } from '../components/px/Px';
 import { api, type ModpackFacets, type ModpackHit, type ModpackSearch, type ProjectKind, type ProjectTags } from '../lib/api';
@@ -15,6 +16,14 @@ import { api, type ModpackFacets, type ModpackHit, type ModpackSearch, type Proj
 const errText = (e: unknown) => String(e).replace(/^Error: /, '');
 
 export const EMPTY_FACETS: ModpackFacets = { categories: [], versions: [], loaders: [] };
+
+const LAYOUT_KEY = 'dusk.browse.layout';
+
+/** 0xRRGGBB → a dim banner fill when a project has no gallery image */
+const bannerFill = (c: number | null | undefined) =>
+  c == null
+    ? undefined
+    : `linear-gradient(160deg, rgb(${(c >> 16) & 255} ${(c >> 8) & 255} ${c & 255} / 0.55), rgb(${(c >> 16) & 255} ${(c >> 8) & 255} ${c & 255} / 0.18))`;
 
 const SORTS = ['relevance', 'downloads', 'follows', 'newest', 'updated'] as const;
 
@@ -72,6 +81,21 @@ export default function BrowseProjects({
   onBack: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [layout, setLayout] = useState<'list' | 'gallery'>(() => {
+    try {
+      return localStorage.getItem(LAYOUT_KEY) === 'gallery' ? 'gallery' : 'list';
+    } catch {
+      return 'list';
+    }
+  });
+  const chooseLayout = (l: 'list' | 'gallery') => {
+    setLayout(l);
+    try {
+      localStorage.setItem(LAYOUT_KEY, l);
+    } catch {
+      /* private window: the choice lasts this visit */
+    }
+  };
   const [facets, setFacets] = useState<ModpackFacets>(initialFacets);
   const [sort, setSort] = useState<string>('relevance');
   const [pageSize, setPageSize] = useState(20);
@@ -295,6 +319,26 @@ export default function BrowseProjects({
                 ))}
               </select>
             </PxBox>
+            <div className="seg seg--sm" role="group" aria-label="Layout">
+              <button
+                type="button"
+                className={`seg__btn${layout === 'list' ? ' is-on' : ''}`}
+                aria-pressed={layout === 'list'}
+                title="List"
+                onClick={() => chooseLayout('list')}
+              >
+                <ListBullets size={16} weight="bold" />
+              </button>
+              <button
+                type="button"
+                className={`seg__btn${layout === 'gallery' ? ' is-on' : ''}`}
+                aria-pressed={layout === 'gallery'}
+                title="Gallery"
+                onClick={() => chooseLayout('gallery')}
+              >
+                <SquaresFour size={16} weight="bold" />
+              </button>
+            </div>
             <span className="meta browse__count">
               {result ? `${fmtCount(result.total)} RESULTS` : '…'}
             </span>
@@ -343,13 +387,72 @@ export default function BrowseProjects({
 
           {note && <span className="meta">{note}</span>}
 
-          <div className="browse__list scroll">
+          <div className={`browse__list scroll${layout === 'gallery' ? ' browse__list--gallery' : ''}`}>
             {loading && !result && (
               <TT size={16} tone="dim">
                 LOADING…
               </TT>
             )}
-            {result?.hits.map((h) => {
+            {layout === 'gallery'
+              ? result?.hits.map((h, i) => {
+                  const done = installed.has(h.id) || !!alreadyInstalled?.has(h.id);
+                  return (
+                    <div
+                      key={h.id}
+                      className={['gcard', done && 'gcard--installed'].filter(Boolean).join(' ')}
+                      style={{ '--i': i } as CSSProperties}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => onOpen(h)}
+                      onKeyDown={(e) => e.key === 'Enter' && onOpen(h)}
+                    >
+                      <span className="gcard__banner" style={{ background: bannerFill(h.color) }}>
+                        {h.bannerUrl ? (
+                          <img src={h.bannerUrl} alt="" draggable={false} loading="lazy" />
+                        ) : (
+                          h.iconUrl && <img className="gcard__blur" src={h.iconUrl} alt="" draggable={false} />
+                        )}
+                      </span>
+                      <span className="gcard__icon">
+                        {h.iconUrl ? (
+                          <img src={h.iconUrl} alt="" draggable={false} />
+                        ) : (
+                          <PixelGlyph glyph="box" size={34} color="var(--text-3)" />
+                        )}
+                      </span>
+                      <span className="gcard__body">
+                        <span className="gcard__name">{h.title}</span>
+                        <span className="gcard__by">by {h.author}</span>
+                        <span className="gcard__desc">{h.description}</span>
+                        <span className="gcard__foot">
+                          <span className="gcard__stat num">
+                            <DownloadSimple size={14} weight="bold" />
+                            {fmtCount(h.downloads)}
+                          </span>
+                          <span className="gcard__stat num">
+                            <Heart size={14} weight="bold" />
+                            {fmtCount(h.follows)}
+                          </span>
+                          <PxButton
+                            family="moss"
+                            height="sm"
+                            className="gcard__install"
+                            disabled={installing !== null || done}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void run(h);
+                            }}
+                          >
+                            <TT size={14} tone="moss">
+                              {installing === h.id ? 'INSTALLING…' : done ? 'INSTALLED' : 'INSTALL'}
+                            </TT>
+                          </PxButton>
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })
+              : result?.hits.map((h) => {
               const done = installed.has(h.id) || !!alreadyInstalled?.has(h.id);
               return (
                 <PxBox

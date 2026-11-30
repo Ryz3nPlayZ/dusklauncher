@@ -64,23 +64,35 @@ canvas {
   }
 }
 
-/* Linux: WebKitGTK paints on the CPU there (the GPU path shows a blank window
-   on many setups), and a backdrop blur re-blurs everything behind it on every
-   repaint, so a click could take seconds to show. Panels keep their tint
-   without the blur; blurred image washes become a dimmed copy instead. */
-.os-linux *,
-.os-linux *::before,
-.os-linux *::after {
+/* NO LAG (settings): for weak machines, where every blur, fade and slide is
+   a full repaint. Panels keep their tint without the blur, blurred image
+   washes become a dimmed copy, and nothing animates or transitions. */
+.no-lag *,
+.no-lag *::before,
+.no-lag *::after {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   scroll-behavior: auto !important;
+  animation: none !important;
+  transition: none !important;
 }
-.os-linux .gcard__banner > .gcard__blur {
+.no-lag .gcard__banner > .gcard__blur {
   filter: none !important;
   opacity: 0.35;
 }
-.os-linux .art .art__fill {
+.no-lag .art .art__fill {
   filter: brightness(0.55) !important;
+}
+/* the captured character stands where the live render would, with the
+   same headroom (the still is framed tighter than the stage's camera) */
+.no-lag .home__snap {
+  position: absolute;
+  top: 17%;
+  left: 0;
+  width: 100%;
+  height: 74%;
+  max-height: none;
+  object-fit: contain;
 }
 
 /* the app is one rectangle: nav strip on top, view below, status foot. */

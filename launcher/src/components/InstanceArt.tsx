@@ -3,11 +3,20 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import instanceBanner from '../assets/brand/instance-banner.webp';
 import { isTauri, type Profile } from '../lib/api';
 
-/** An instance's own picture, or the stock banner. The picture sits whole
+/** An instance's own picture, else `fallback` (the art Mojang publishes for
+    its version), else the stock banner. The picture sits whole
     over a blurred copy of itself, so a square pack icon and a wide
     screenshot both fill the frame without being cropped; small pixel-art
     icons scale up crisp. */
-export default function InstanceArt({ profile, className }: { profile: Profile; className?: string }) {
+export default function InstanceArt({
+  profile,
+  className,
+  fallback,
+}: {
+  profile: Profile;
+  className?: string;
+  fallback?: string;
+}) {
   const [broken, setBroken] = useState(false);
   const [small, setSmall] = useState(false);
   useEffect(() => {
@@ -16,7 +25,7 @@ export default function InstanceArt({ profile, className }: { profile: Profile; 
   }, [profile.icon]);
 
   if (!profile.icon || broken) {
-    return <img className={className} src={instanceBanner} alt="" draggable={false} />;
+    return <img className={className} src={fallback ?? instanceBanner} alt="" draggable={false} />;
   }
   const src = isTauri ? convertFileSrc(profile.icon) : profile.icon;
   return (

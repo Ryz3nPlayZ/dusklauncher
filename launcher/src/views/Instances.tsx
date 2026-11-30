@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { NavCell, PxBox, PxButton, TT } from '../components/px/Px';
+import type { CSSProperties } from 'react';
+import { FolderOpen, ListBullets, Play, Plus, SquaresFour } from '@phosphor-icons/react';
+import { NavCell, NavLabel, PxBox, PxButton, TT } from '../components/px/Px';
 import { Choice, Combobox } from '../components/px/Form';
 import InstanceEditor from './InstanceEditor';
 import InstanceArt from '../components/InstanceArt';
@@ -22,6 +24,7 @@ import {
   featuredVersions,
   isTauri,
   loaderLabel,
+  playtime,
   type ExternalInstance,
   type GameState,
   type LaunchTarget,
@@ -34,7 +37,19 @@ import {
 
 /* the loader tabs, then one per group (keyed `g:<name>` so a group called
    "Fabric" doesn't collide with the loader) */
-const FILTERS = ['ALL', 'VANILLA', 'FABRIC', 'FORGE', 'NEOFORGE', 'NATIVE'] as const;
+const KINDS = ['ALL', 'DUSK', 'CUSTOM', 'MODPACKS'] as const;
+type Kind = Exclude<(typeof KINDS)[number], 'ALL'>;
+const LAYOUT_KEY = 'dusk.instances.layout';
+const TAGS: Partial<Record<Kind, string>> = { DUSK: 'Dusk', MODPACKS: 'Modpack' };
+
+/* DUSK: an instance DuskClient loads in (Fabric on a supported line, or the
+   1.8.9 Forge build); MODPACKS: installed from a pack; CUSTOM: the rest */
+const kindOf = (p: Profile): Kind =>
+  p.pack
+    ? 'MODPACKS'
+    : (p.loader === 'fabric' && clientModSupports(p.gameVersion)) || (p.loader === 'forge' && p.gameVersion === '1.8.9')
+      ? 'DUSK'
+      : 'CUSTOM';
 
 export default function Instances({
   profiles,
@@ -59,6 +74,56 @@ export default function Instances({
   clock24h: boolean;
 }) {
   const [filter, setFilter] = useState<string>('ALL');
+  const [query, setQuery] = useState('');
+  const [layout, setLayout] = useState<'grid' | 'list'>(() => {
+    try {
+      return localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'grid';
+    } catch {
+      return 'grid';
+    }
+  });
+  const chooseLayout = (l: 'grid' | 'list') => {
+    setLayout(l);
+    try {
+      localStorage.setItem(LAYOUT_KEY, l);
+    } catch {
+      /* private window: the choice lasts this visit */
+    }
+  };
+  /* the tile the detail pane shows: an instance id, or `v:<version>` for a
+     version on the shelf */
+  const [focusId, setFocusId] = useState<string | null>(selected?.id ?? null);
+  const [versions, setVersions] = useState<Version[]>([]);
+  const [art, setArt] = useState<ReleaseArt[]>([]);
+  useEffect(() => {
+    void api.listVersions().then(setVersions).catch(() => setVersions([]));
+    void api.releaseArt().then(setArt).catch(() => setArt([]));
+  }, []);
+  const featured = useMemo(() => featuredVersions(versions), [versions]);
+  const [verName, setVerName] = useState<string | null>(null);
+  const [installingVer, setInstallingVer] = useState(false);
+  const [installErr, setInstallErr] = useState<string | null>(null);
+  useEffect(() => {
+    setVerName(null);
+    setInstallErr(null);
+  }, [focusId]);
+  const installVersion = async (ver: string) => {
+    if (installingVer) return;
+    setInstallingVer(true);
+    setInstallErr(null);
+    try {
+      const name = (verName ?? DUSK_PROFILE.instanceName(ver)).trim() || DUSK_PROFILE.instanceName(ver);
+      const created = await api.createProfile(name, ver, 'fabric');
+      void api.installDuskEssentials(created.id).catch(() => {});
+      await onRefresh();
+      setFocusId(created.id);
+      onSelect(created.id);
+    } catch (e) {
+      setInstallErr(String(e));
+    } finally {
+      setInstallingVer(false);
+    }
+  };
   /* every instance's screenshots, one page (the instances layout) */
   const [gallery, setGallery] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -112,7 +177,7 @@ export default function Instances({
   const shown = useMemo(
     () =>
       profiles.filter((p) =>
-        filter.startsWith('g:') ? p.group === filter.slice(2) : filter === 'ALL' || p.loader.toUpperCase() === filter,
+        filter.startsWith('g:') ? p.group === filter.slice(2) : filter === 'ALL' || kindOf(p) === filter,
       ),
     [profiles, filter],
   );
@@ -225,14 +290,70 @@ export default function Instances({
     );
   }
 
+  const q = query.trim().toLowerCase();
+  const visible = shown.filter(
+    (p) =>
+      !q ||
+      [p.name, p.gameVersion, loaderLabel(p), p.group ?? ''].some((s) => s.toLowerCase().includes(q)),
+  );
+  /* the newest release of each recent line that has no Dusk instance yet:
+     one click away, like OneClient's version shelf */
+  const shelf =
+    !q && (filter === 'ALL' || filter === 'DUSK')
+      ? featured.filter(
+          (v) => clientModSupports(v.id) && !profiles.some((p) => kindOf(p) === 'DUSK' && p.gameVersion === v.id),
+        )
+      : [];
+  const focusVer = focusId?.startsWith('v:') ? shelf.find((v) => `v:${v.id}` === focusId) ?? null : null;
+  const focus = focusVer
+    ? null
+    : visible.find((p) => p.id === focusId) ?? visible.find((p) => p.id === selected?.id) ?? visible[0] ?? null;
+  const pick = (p: Profile) => {
+    setFocusId(p.id);
+    onSelect(p.id);
+  };
+  const play = (p: Profile) => {
+    onSelect(p.id);
+    onLaunch(p.id);
+  };
+
   return (
     <div className="page">
       <div className="page__head">
         <h1 className="page__title">Instances</h1>
+        <PxBox family="panel" height="fill" className="search">
+          <PixelGlyph glyph="search" size={14} color="var(--text-3)" />
+          <input
+            className="input"
+            placeholder="Search instances"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            spellCheck={false}
+          />
+        </PxBox>
+        <div className="seg" role="group" aria-label="Layout">
+          <button
+            type="button"
+            className={`seg__btn${layout === 'grid' ? ' is-on' : ''}`}
+            aria-pressed={layout === 'grid'}
+            title="Grid"
+            onClick={() => chooseLayout('grid')}
+          >
+            <SquaresFour size={18} weight="bold" />
+          </button>
+          <button
+            type="button"
+            className={`seg__btn${layout === 'list' ? ' is-on' : ''}`}
+            aria-pressed={layout === 'list'}
+            title="List"
+            onClick={() => chooseLayout('list')}
+          >
+            <ListBullets size={18} weight="bold" />
+          </button>
+        </div>
         <PxButton family="grey" height="fill" className="page__cta" onClick={() => setGallery(true)}>
           <TT size={16}>MEDIA</TT>
         </PxButton>
-        {/* Figma 40:20 — the CTA construction at 142×42, a 16px label */}
         <PxButton family="accent" height="fill" className="page__cta" onClick={() => setCreating(true)}>
           <TT size={16} tone="accent">
             NEW INSTANCE
@@ -240,103 +361,284 @@ export default function Instances({
         </PxButton>
       </div>
 
-      {/* one rectangle: a navbar attached to a translucent body pane */}
-      <div className="win">
-        <div className="win__bar">
-          {FILTERS.map((f) => (
-            <NavCell key={f} label={f} active={filter === f} onClick={() => setFilter(f)} />
-          ))}
-          {groups.map((g) => (
-            <NavCell key={g} keep label={g} active={filter === `g:${g}`} onClick={() => setFilter(`g:${g}`)} />
-          ))}
-          <div className="win__fill" />
+      <div className="page__body">
+        <div className="win">
+          <div className="win__bar">
+            {KINDS.map((f) => (
+              <NavCell key={f} label={f} active={filter === f} onClick={() => setFilter(f)} />
+            ))}
+            {groups.map((g) => (
+              <NavCell key={g} keep label={g} active={filter === `g:${g}`} onClick={() => setFilter(`g:${g}`)} />
+            ))}
+            <div className="win__fill" />
+            <NavLabel label={`${visible.length} ${visible.length === 1 ? 'instance' : 'instances'}`} />
+          </div>
+
+          <div className="win__body win__body--tiles scroll">
+            {visible.length === 0 && shelf.length === 0 ? (
+              <PxBox family="panel" className="empty">
+                <TT size={20} tone="dim">
+                  NOTHING HERE YET
+                </TT>
+                <span className="meta">
+                  {profiles.length === 0
+                    ? 'Create an instance to install a Minecraft version and start playing.'
+                    : 'No instance matches that.'}
+                </span>
+              </PxBox>
+            ) : (
+              <>
+                {visible.length > 0 &&
+                  (layout === 'grid' ? (
+                    <div className="igrid">
+                      {visible.map((p, i) => {
+                        const isLive = live?.profileId === p.id;
+                        return (
+                          <div
+                            key={p.id}
+                            role="button"
+                            tabIndex={0}
+                            className={[
+                              'itile',
+                              p.id === focus?.id ? 'is-picked' : '',
+                              isLive ? 'is-live' : '',
+                            ].join(' ')}
+                            style={{ '--i': i } as CSSProperties}
+                            onClick={() => pick(p)}
+                            onDoubleClick={() => !live && play(p)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') (e.metaKey || e.ctrlKey) && !live ? play(p) : pick(p);
+                            }}
+                          >
+                            <span className="itile__art">
+                              <InstanceArt profile={p} fallback={artFor(art, p.gameVersion)?.imageUrl} />
+                            </span>
+                            <span className="itile__tag">{TAGS[kindOf(p)] ?? loaderLabel(p)}</span>
+                            {isLive && <span className="itile__live">Running</span>}
+                            <span className="itile__info">
+                              <span className="itile__name">{p.name}</span>
+                              <span className="itile__meta">
+                                {p.gameVersion} · {isLive ? 'Running' : ago(p.lastPlayed)}
+                              </span>
+                            </span>
+                            {!isLive && (
+                              <button
+                                type="button"
+                                className="itile__play"
+                                aria-label={`Play ${p.name}`}
+                                disabled={live !== null}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  play(p);
+                                }}
+                              >
+                                <Play size={18} weight="fill" />
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="ilist">
+                      {visible.map((p) => {
+                        const isLive = live?.profileId === p.id;
+                        return (
+                          <div
+                            key={p.id}
+                            role="button"
+                            tabIndex={0}
+                            className={['irow', p.id === focus?.id ? 'is-picked' : '', isLive ? 'is-live' : ''].join(' ')}
+                            onClick={() => pick(p)}
+                            onDoubleClick={() => !live && play(p)}
+                            onKeyDown={(e) => e.key === 'Enter' && pick(p)}
+                          >
+                            <span className="irow__art">
+                              <InstanceArt profile={p} fallback={artFor(art, p.gameVersion)?.imageUrl} />
+                            </span>
+                            <span className="irow__name">
+                              <span className="irow__title">{p.name}</span>
+                              <span className="irow__sub">
+                                {loaderLabel(p)} · {p.gameVersion}
+                              </span>
+                            </span>
+                            <span className="irow__cell">{isLive ? <span className="is-live">Running</span> : ago(p.lastPlayed)}</span>
+                            <span className="irow__cell num">{p.modCount > 0 ? `${p.modCount} mods` : '—'}</span>
+                            <span className="irow__cell num">{p.playSecs > 0 ? playtime(p.playSecs) : '—'}</span>
+                            {isLive ? (
+                              <PxButton family="red" height="sm" className="irow__btn" disabled={live.state !== 'running'} onClick={(e) => (e.stopPropagation(), onStop())}>
+                                <TT size={14}>Stop</TT>
+                              </PxButton>
+                            ) : (
+                              <PxButton
+                                family="soft"
+                                height="sm"
+                                className="irow__btn"
+                                disabled={live !== null}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  play(p);
+                                }}
+                              >
+                                <Play size={14} weight="fill" />
+                                <TT size={14}>Play</TT>
+                              </PxButton>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
+
+                {shelf.length > 0 && (
+                  <section className="shelf">
+                    <div className="shelf__head">
+                      <TT size={16}>Get a version</TT>
+                      <span className="meta">Fabric, Dusk Essentials and DuskClient, set up in one click.</span>
+                    </div>
+                    <div className="igrid">
+                      {shelf.map((v, i) => {
+                        const a = artFor(art, v.id);
+                        const snap = v.type !== 'release';
+                        return (
+                          <button
+                            key={v.id}
+                            type="button"
+                            className={`itile itile--ver${focusId === `v:${v.id}` ? ' is-picked' : ''}`}
+                            style={{ '--i': i } as CSSProperties}
+                            onClick={() => setFocusId(`v:${v.id}`)}
+                            onDoubleClick={() => void installVersion(v.id)}
+                          >
+                            <span className="itile__art">
+                              <img src={a?.imageUrl ?? instanceBanner} alt="" draggable={false} />
+                            </span>
+                            <span className={`itile__tag${snap ? ' itile__tag--snap' : ''}`}>{snap ? 'Snapshot' : 'New'}</span>
+                            <span className="itile__info">
+                              <span className="itile__name">{v.id}</span>
+                              <span className="itile__meta">{DROP_NAMES[lineOf(v.id)] ?? 'Release'}</span>
+                            </span>
+                            <span className="itile__plus" aria-hidden="true">
+                              <Plus size={18} weight="bold" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+              </>
+            )}
+          </div>
         </div>
 
-        <div className="win__body win__body--tiles">
-          {shown.length === 0 ? (
-            <PxBox family="panel" className="empty">
-              <TT size={20} tone="dim">
-                NOTHING HERE YET
-              </TT>
-              <span className="meta">
-                {profiles.length === 0
-                  ? 'Create an instance to install a Minecraft version and start playing.'
-                  : 'No instance matches that filter.'}
+        {/* the detail pane: what the picked tile is, and what you can do with it */}
+        {focusVer ? (
+          <aside className="idetail" key={`v:${focusVer.id}`}>
+            <span className="idetail__art">
+              <img src={artFor(art, focusVer.id)?.imageUrl ?? instanceBanner} alt="" draggable={false} />
+            </span>
+            <div className="idetail__head">
+              <span className="idetail__name">{DROP_NAMES[lineOf(focusVer.id)] ?? focusVer.id}</span>
+              <span className="idetail__sub">
+                Minecraft {focusVer.id}
+                {focusVer.type !== 'release' ? ' · Snapshot' : ''}
               </span>
-            </PxBox>
-          ) : (
-            <div className="grid scroll">
-              {shown.map((p) => (
-                <PxBox
-                  key={p.id}
-                  family="panel"
-                  className={[
-                    'card',
-                    p.id === selected?.id ? 'is-selected' : '',
-                    live?.profileId === p.id ? 'is-live' : '',
-                  ].join(' ')}
-                >
-                  <span className="card__banner-frame">
-                    <InstanceArt profile={p} className="card__banner" />
-                  </span>
-                  <span className="card__name">{p.name}</span>
-                  <span className="card__info">
-                    {loaderLabel(p)} · {p.gameVersion} ·{' '}
-                    {live?.profileId === p.id ? <span className="is-live">Running</span> : ago(p.lastPlayed)}
-                    {p.modCount > 0 ? ` · ${p.modCount} mods` : ''}
-                  </span>
-                  <div className="card__row">
-                    {live?.profileId === p.id ? (
-                      <PxButton
-                        family="red"
-                        height="md"
-                        className="card__play"
-                        disabled={live.state !== 'running'}
-                        onClick={onStop}
-                      >
-                        <TT size={20}>
-                          {live.state === 'running' ? 'Stop game' : live.state === 'stopping' ? 'Stopping…' : 'Starting…'}
-                        </TT>
-                      </PxButton>
-                    ) : (
-                      <PxButton
-                        family={LEGACY ? 'grey' : 'soft'}
-                        height={LEGACY ? 'fill' : 'md'}
-                        className="card__play"
-                        disabled={live !== null}
-                        onClick={() => {
-                          onSelect(p.id);
-                          onLaunch(p.id);
-                        }}
-                      >
-                        {LEGACY ? (
-                          <TT size={22} tone="accent" sx={1.15}>
-                            PLAY NOW
-                          </TT>
-                        ) : (
-                          <>
-                            <PixelArrow size="1em" />
-                            <TT size={20}>Play</TT>
-                          </>
-                        )}
-                      </PxButton>
-                    )}
-                    <PxButton
-                      family="grey"
-                      height="md"
-                      className="card__gear"
-                      title={`${p.name} settings`}
-                      aria-label={`${p.name} settings`}
-                      onClick={() => setEditingId(p.id)}
-                    >
-                      <PixelGlyph glyph="gear" size={15} />
-                    </PxButton>
-                  </div>
-                </PxBox>
-              ))}
             </div>
-          )}
-        </div>
+            {artFor(art, focusVer.id)?.blurb && <p className="idetail__blurb">{artFor(art, focusVer.id)!.blurb}</p>}
+            <dl className="idetail__facts">
+              <div>
+                <dt>Loader</dt>
+                <dd>Fabric</dd>
+              </div>
+              <div>
+                <dt>Mods</dt>
+                <dd>Dusk Essentials</dd>
+              </div>
+              <div>
+                <dt>Client</dt>
+                <dd>DuskClient</dd>
+              </div>
+            </dl>
+            <label className="idetail__field">
+              <span className="meta">Name</span>
+              <PxBox family="panel" height="md" className="search">
+                <input
+                  className="input"
+                  value={verName ?? DUSK_PROFILE.instanceName(focusVer.id)}
+                  onChange={(e) => setVerName(e.target.value)}
+                  spellCheck={false}
+                />
+              </PxBox>
+            </label>
+            {installErr && <span className="meta idetail__err">{installErr}</span>}
+            <div className="idetail__actions">
+              <PxButton family="accent" height="lg" className="idetail__play" disabled={installingVer} onClick={() => void installVersion(focusVer.id)}>
+                <TT size={20} tone="accent">
+                  {installingVer ? 'Creating…' : 'Install'}
+                </TT>
+              </PxButton>
+            </div>
+          </aside>
+        ) : (
+          focus && (
+            <aside className="idetail" key={focus.id}>
+              <span className="idetail__art">
+                <InstanceArt profile={focus} fallback={artFor(art, focus.gameVersion)?.imageUrl} />
+              </span>
+              <div className="idetail__head">
+                <span className="idetail__name">{focus.name}</span>
+                <span className="idetail__sub">
+                  {loaderLabel(focus)} · Minecraft {focus.gameVersion}
+                  {focus.group ? ` · ${focus.group}` : ''}
+                </span>
+              </div>
+              <dl className="idetail__facts">
+                <div>
+                  <dt>Last played</dt>
+                  <dd>{live?.profileId === focus.id ? 'Now' : focus.lastPlayed ? ago(focus.lastPlayed) : 'Never'}</dd>
+                </div>
+                <div>
+                  <dt>Playtime</dt>
+                  <dd className="num">{focus.playSecs > 0 ? playtime(focus.playSecs) : '—'}</dd>
+                </div>
+                <div>
+                  <dt>Mods</dt>
+                  <dd className="num">{focus.modCount}</dd>
+                </div>
+                <div>
+                  <dt>Created</dt>
+                  <dd>{focus.createdAt ? new Date(focus.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—'}</dd>
+                </div>
+              </dl>
+              <div className="idetail__actions">
+                {live?.profileId === focus.id ? (
+                  <PxButton family="red" height="lg" className="idetail__play" disabled={live.state !== 'running'} onClick={onStop}>
+                    <TT size={20}>
+                      {live.state === 'running' ? 'Stop game' : live.state === 'stopping' ? 'Stopping…' : 'Starting…'}
+                    </TT>
+                  </PxButton>
+                ) : (
+                  <PxButton family="accent" height="lg" className="idetail__play" disabled={live !== null} onClick={() => play(focus)}>
+                    <Play size={18} weight="fill" />
+                    <TT size={20} tone="accent">
+                      Play
+                    </TT>
+                  </PxButton>
+                )}
+                <div className="idetail__row">
+                  <PxButton family="grey" height="md" onClick={() => setEditingId(focus.id)}>
+                    <PixelGlyph glyph="gear" size={13} />
+                    <TT size={14}>Settings</TT>
+                  </PxButton>
+                  <PxButton family="grey" height="md" onClick={() => void api.openProfileFolder(focus.id)}>
+                    <FolderOpen size={16} weight="bold" />
+                    <TT size={14}>Folder</TT>
+                  </PxButton>
+                </div>
+              </div>
+            </aside>
+          )
+        )}
       </div>
 
       {creating && (
@@ -349,7 +651,7 @@ export default function Instances({
           onCreated={async (p) => {
             setCreating(false);
             await onRefresh();
-            onSelect(p.id);
+            pick(p);
           }}
         />
       )}

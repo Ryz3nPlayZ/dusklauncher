@@ -35,6 +35,9 @@ pub struct ModpackHitDto {
     pub categories: Vec<String>,
     pub versions: Vec<String>,
     pub loaders: Vec<String>,
+    /// the featured gallery image, else the first one
+    pub banner_url: Option<String>,
+    pub color: Option<u32>,
 }
 
 #[derive(Serialize)]
@@ -60,6 +63,8 @@ fn hit_dto(h: &mr::SearchHit) -> ModpackHitDto {
         categories: h.categories.clone(),
         versions: h.versions.clone(),
         loaders: h.loaders.clone(),
+        banner_url: h.featured_gallery.clone().or_else(|| h.gallery.first().cloned()),
+        color: h.color,
     }
 }
 

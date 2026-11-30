@@ -14,6 +14,7 @@ import {
 } from '@phosphor-icons/react';
 import InstanceArt from '../components/InstanceArt';
 import PlayerRender, { type Pose } from '../components/PlayerRender';
+import SkinSnapshot from '../components/SkinSnapshot';
 import { FriendHead, openSocial, statusLine } from '../components/SocialPane';
 import {
   ago,
@@ -62,6 +63,8 @@ type HomeProps = {
   onStop: () => void;
   /** REDUCE MOTION: the character stands still */
   still?: boolean;
+  /** NO LAG: a captured picture of the character instead of a live render */
+  noLag?: boolean;
 };
 
 /* Home, after Laby's: your character big on a stage that fills most of the
@@ -85,6 +88,7 @@ export default function Home(props: HomeProps) {
     onManage,
     onStop,
     still = false,
+    noLag = false,
   } = props;
   const [menu, setMenu] = useState(false);
   const consoleRef = useRef<HTMLDivElement>(null);
@@ -199,7 +203,7 @@ export default function Home(props: HomeProps) {
   return (
     <div className="home">
       <section className="home__main">
-        <Stage account={account} skin={skin} pose={pose} paused={running || still} onWardrobe={onWardrobe} />
+        <Stage account={account} skin={skin} pose={pose} paused={running || still} noLag={noLag} onWardrobe={onWardrobe} />
 
         {/* the one big action, pinned across the stage's bottom edge the way
             Laby pins Launch under the character */}
@@ -460,12 +464,14 @@ function Stage({
   skin,
   pose,
   paused,
+  noLag,
   onWardrobe,
 }: {
   account: Account | null;
   skin: string | null;
   pose: Pose;
   paused: boolean;
+  noLag: boolean;
   onWardrobe: () => void;
 }) {
   /* true while the pointer is over the character itself (ray-tested), not
@@ -485,22 +491,26 @@ function Stage({
       </button>
       <button
         className={['home__stage', hit ? 'is-hit' : ''].join(' ')}
-        onClick={() => hit && onWardrobe()}
+        onClick={() => (hit || noLag) && onWardrobe()}
         tabIndex={-1}
         aria-hidden="true"
       >
         {/* the canvas sizes itself off this box — it must never be the flex
             child that decides the card's height, or it feeds itself */}
         <span className="home__stage-box">
-          <PlayerRender
-            skin={skin}
-            model={account?.skinVariant || 'auto'}
-            pose={pose}
-            zoom={0.74}
-            className="home__canvas"
-            paused={paused}
-            onHit={setHit}
-          />
+          {noLag ? (
+            <SkinSnapshot skin={skin} model={account?.skinVariant || 'auto'} className="home__canvas home__snap" />
+          ) : (
+            <PlayerRender
+              skin={skin}
+              model={account?.skinVariant || 'auto'}
+              pose={pose}
+              zoom={0.74}
+              className="home__canvas"
+              paused={paused}
+              onHit={setHit}
+            />
+          )}
         </span>
       </button>
     </div>

@@ -1994,6 +1994,27 @@ pub fn logout(state: State<'_, AppState>) -> Result<(), String> {
     Ok(())
 }
 
+/// Play as the offline account: the Microsoft session steps aside but stays
+/// saved, so the switcher can bring it back without a browser. Only once
+/// offline play is unlocked (an offline name is set).
+#[tauri::command]
+pub async fn use_offline_account(state: State<'_, AppState>) -> Result<(), String> {
+    if state.running_game.lock().await.is_some() {
+        return Err("Close the game before switching accounts.".into());
+    }
+    if state.settings.lock().unwrap().offline_name.trim().is_empty() {
+        return Err("Offline play isn't unlocked on this computer.".into());
+    }
+    if let Some(session) = auth_store::load_session(&state.data_dir) {
+        // make sure the switcher still has it after the active copy goes
+        auth_store::save_session(&state.data_dir, &session);
+    }
+    auth_store::clear_session(&state.data_dir);
+    crate::dusk::clear_token(&state.data_dir);
+    *state.account.lock().unwrap() = Some(Account::default());
+    Ok(())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SavedAccountDto {

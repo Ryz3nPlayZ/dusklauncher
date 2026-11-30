@@ -191,6 +191,320 @@
   max-width: 180px;
 }
 
+/* ── the account switcher: drops from the profile button ─────────────────
+   Minecraft accounts, adding one, what's connected. Grows from its trigger's
+   corner, top right. */
+.amenu {
+  position: fixed;
+  top: calc(var(--nav-h) - 6 * var(--u));
+  right: calc(22 * var(--u));
+  z-index: var(--z-modal);
+  flex: none;
+  width: calc(700 * var(--u));
+  max-width: calc(100vw - 2 * var(--gap));
+  max-height: calc(100vh - var(--nav-h) - 22 * var(--u));
+  transform-origin: top right;
+  animation: amenu-in 200ms var(--ease-out);
+  -webkit-app-region: no-drag;
+}
+@keyframes amenu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+}
+.amenu__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(26 * var(--u)) calc(26 * var(--u)) calc(10 * var(--u)) calc(34 * var(--u));
+}
+.amenu__title {
+  font-size: calc(30 * var(--t));
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.amenu__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 calc(16 * var(--u)) calc(16 * var(--u));
+}
+.amenu__section {
+  padding: calc(18 * var(--u)) calc(18 * var(--u)) calc(8 * var(--u));
+  font-size: calc(19 * var(--t));
+  font-weight: 600;
+  color: var(--text-3);
+}
+.amenu__section--rule {
+  margin-top: calc(10 * var(--u));
+  border-top: 1px solid var(--line);
+  padding-top: calc(24 * var(--u));
+}
+.amenu__hint,
+.amenu__err {
+  margin: 0;
+  padding: calc(6 * var(--u)) calc(18 * var(--u)) calc(12 * var(--u));
+  font-size: calc(20 * var(--t));
+  color: var(--text-2);
+}
+.amenu__err {
+  color: var(--bad);
+}
+
+/* one account: head, name over kind, then its tools or the active tick */
+.amenu__row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: calc(14 * var(--u));
+  min-height: calc(92 * var(--u));
+  padding-right: calc(14 * var(--u));
+  border-radius: var(--r-sm);
+  animation: amenu-row 220ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+@keyframes amenu-row {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.amenu__row.is-active {
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--line), var(--hl);
+}
+.amenu__row--static {
+  padding-left: calc(18 * var(--u));
+  animation: none;
+}
+.amenu__pick {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  padding: 0 calc(18 * var(--u));
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: transform var(--t-fast) var(--ease-out);
+}
+.amenu__pick:disabled {
+  cursor: default;
+}
+.amenu__pick:not(:disabled):active {
+  transform: scale(0.98);
+}
+@media (hover: hover) and (pointer: fine) {
+  .amenu__row:not(.is-active):not(.amenu__row--static):hover {
+    background: var(--hover);
+  }
+}
+.amenu__pick .head {
+  border-radius: 6px;
+  overflow: hidden;
+}
+.amenu__who,
+.amenu__drill-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.amenu__who {
+  flex: 1;
+}
+.amenu__name {
+  font-size: calc(23 * var(--t));
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amenu__kind {
+  font-size: calc(18 * var(--t));
+  font-weight: 500;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.amenu__tick {
+  flex: none;
+  display: inline-flex;
+  width: calc(44 * var(--u));
+  justify-content: center;
+  color: var(--ok);
+}
+.amenu__tools {
+  flex: none;
+  display: flex;
+  gap: 2px;
+}
+.amenu__x,
+.amenu__icon {
+  flex: none;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition:
+    color var(--t-fast) var(--ease-out),
+    background var(--t-fast) var(--ease-out),
+    transform var(--t-fast) var(--ease-out);
+}
+.amenu__x:hover,
+.amenu__icon:hover {
+  color: var(--text-1);
+  background: var(--hover);
+}
+.amenu__icon--bad,
+.amenu__icon--bad:hover {
+  color: var(--bad);
+}
+.amenu__x:active,
+.amenu__icon:active {
+  transform: scale(0.94);
+}
+.amenu__x:disabled,
+.amenu__icon:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* a row that leads somewhere: icon, words, caret */
+.amenu__drill {
+  display: flex;
+  align-items: center;
+  gap: calc(16 * var(--u));
+  min-height: calc(80 * var(--u));
+  padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(10 * var(--u)) calc(22 * var(--u));
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-1);
+  font-size: calc(22 * var(--t));
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--t-fast) var(--ease-out),
+    transform var(--t-fast) var(--ease-out);
+}
+.amenu__drill > svg:first-child {
+  flex: none;
+  color: var(--text-2);
+  margin-right: calc(4 * var(--u));
+}
+.amenu__drill > span {
+  flex: 1;
+  min-width: 0;
+}
+.amenu__caret {
+  flex: none;
+  color: var(--text-3);
+}
+.amenu__drill:hover:not(:disabled) {
+  background: var(--hover);
+}
+.amenu__drill:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.amenu__drill:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.amenu__drill--foot {
+  margin-top: calc(10 * var(--u));
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
+  padding-top: calc(18 * var(--u));
+}
+.amenu__device {
+  display: flex;
+  flex-direction: column;
+  gap: calc(8 * var(--u));
+  padding: 0 calc(8 * var(--u)) calc(8 * var(--u));
+}
+.amenu__link {
+  align-self: flex-start;
+  border: 0;
+  background: none;
+  padding: calc(6 * var(--u)) calc(10 * var(--u));
+  color: var(--text-2);
+  font-size: calc(19 * var(--t));
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.amenu__svc {
+  flex: none;
+  width: calc(56 * var(--u));
+  height: calc(56 * var(--u));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: #5865f2;
+  color: #fff;
+}
+
+/* an on/off switch: a pill track, a knob that slides */
+.amenu__switch {
+  flex: none;
+  position: relative;
+  width: calc(76 * var(--u));
+  height: calc(42 * var(--u));
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 99px;
+  background: var(--well);
+  cursor: pointer;
+  transition: background var(--t-med) var(--ease-out), border-color var(--t-med) var(--ease-out);
+}
+.amenu__switch::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: calc(5 * var(--u));
+  width: calc(30 * var(--u));
+  height: calc(30 * var(--u));
+  border-radius: 50%;
+  background: var(--text-2);
+  transform: translateY(-50%);
+  transition:
+    transform var(--t-med) var(--ease-out),
+    background var(--t-med) var(--ease-out);
+}
+.amenu__switch.is-on {
+  background: var(--acc);
+  border-color: var(--acc);
+}
+.amenu__switch.is-on::after {
+  background: var(--acc-ink);
+  transform: translate(calc(34 * var(--u)), -50%);
+}
+.amenu__switch:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .nav__icon {
   flex: none;
   width: calc(70 * var(--u));

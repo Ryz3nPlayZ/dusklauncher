@@ -48,9 +48,11 @@ pub fn refresh(app: &AppHandle) {
     let activity = if enabled {
         state.activity.lock().unwrap().as_ref().map(|a| {
             let mut activity = json!({
-                "details": format!("Minecraft {}", a.game_version),
+                "details": format!("Dusk Client · Minecraft {}", a.game_version),
                 "timestamps": { "start": a.started_at },
-                "assets": { "large_image": "dusk", "large_text": "DuskLauncher" },
+                "assets": { "large_image": "dusk", "large_text": "Dusk Client" },
+                // other people's profiles show this as a button
+                "buttons": [{ "label": "Get Dusk Client", "url": "https://github.com/Ryz3nPlayZ/dusklauncher" }],
             });
             // a hosted world's address would let anyone who sees the
             // status walk in: friends get it through the launcher instead

@@ -474,6 +474,11 @@ export interface ModpackHit {
   categories: string[];
   versions: string[];
   loaders: string[];
+  /** the project's featured gallery image, else its first: the gallery
+      view's banner */
+  bannerUrl?: string | null;
+  /** the icon's dominant colour, 0xRRGGBB: the banner fill without one */
+  color?: number | null;
 }
 
 export interface ModpackSearch {
@@ -823,6 +828,7 @@ export interface Settings {
   muted: boolean;
   reduceMotion: boolean;
   fpsCap: number;
+  noLag: boolean;
   selectedProfileId: string | null;
   memoryMb: number;
   defaultJvmArgs: string;
@@ -1361,6 +1367,7 @@ const fixtures: Record<string, unknown> = {
     muted: false,
     reduceMotion: false,
     fpsCap: 30,
+    noLag: false,
     selectedProfileId: 'p-dusk',
     memoryMb: 4096,
     defaultJvmArgs: '-Xms2G -Xmx4G -XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M',
@@ -1431,6 +1438,7 @@ const sideEffects = new Set([
   'set_account_cape',
   'switch_account',
   'remove_account',
+  'use_offline_account',
   'delete_screenshot',
   'reveal_screenshot',
   'delete_recording',
@@ -2347,6 +2355,8 @@ export const api = {
   listAccounts: () => invoke<SavedAccount[]>('list_accounts'),
   switchAccount: (uuid: string) => invoke<Account>('switch_account', { uuid }),
   removeAccount: (uuid: string) => invoke<void>('remove_account', { uuid }),
+  /** play as the offline account; the Microsoft one stays saved for the switcher */
+  useOfflineAccount: () => invoke<void>('use_offline_account'),
   notify: (title: string, body: string) => invoke<void>('notify', { title, body }),
   listScreenshots: () => invoke<Screenshot[]>('list_screenshots'),
   setScreenshotFavorite: (path: string, favorite: boolean) =>

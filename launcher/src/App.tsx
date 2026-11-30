@@ -349,8 +349,14 @@ export default function App() {
 
   /* the backdrop holds still for REDUCE MOTION and SCENE FPS → STATIC, and
      while the game runs — the launcher never takes frames the game could use */
+  const noLag = !!settings?.noLag;
   const sceneStill =
-    !!settings?.reduceMotion || settings?.fpsCap === 0 || game?.state === 'running' || game?.state === 'starting';
+    noLag || !!settings?.reduceMotion || settings?.fpsCap === 0 || game?.state === 'running' || game?.state === 'starting';
+
+  /* NO LAG: base.css drops blur, animation and transitions under this class */
+  useEffect(() => {
+    document.documentElement.classList.toggle('no-lag', noLag);
+  }, [noLag]);
 
   const updateButton = (
     <UpdateButton status={updater.status} onInstall={() => void updater.install()} onRestart={() => void updater.restart()} />
@@ -379,6 +385,9 @@ export default function App() {
         skin={skin}
         claimable={claimable}
         update={updateButton}
+        settings={settings}
+        onSettings={(patch) => settings && void saveSettings({ ...settings, ...patch })}
+        onAccountChange={refreshAccount}
       />
 
       <main className={`view${route === 'home' ? '' : ' view--dim'}`}>
@@ -398,6 +407,7 @@ export default function App() {
             onManage={() => setRoute('instances')}
             onStop={() => void stop()}
             still={!!settings?.reduceMotion}
+            noLag={noLag}
           />
         )}
         {route === 'instances' && (

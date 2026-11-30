@@ -41,11 +41,14 @@ pub use appstate::AppState;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // WebKitGTK's DMA-BUF renderer fails to get an EGL display on many Linux
-    // setups (Arch, NVIDIA, some Wayland compositors) and the window stays
-    // blank grey. Fall back to its shared-memory path unless the user chose.
+    // WebKitGTK's DMA-BUF renderer is its fast GPU path; the fallback copies
+    // every frame through the CPU and crawls on weak laptops. Only NVIDIA's
+    // driver, where DMA-BUF fails to get an EGL display and the window stays
+    // blank grey, gets the fallback by default. An env var the user set wins.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
+        && std::path::Path::new("/proc/driver/nvidia/version").exists()
+    {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
 
@@ -115,6 +118,7 @@ pub fn run() {
             commands::cancel_login,
             commands::begin_reconsent_login,
             commands::logout,
+            commands::use_offline_account,
             commands::get_current_account,
             commands::list_accounts,
             commands::switch_account,

@@ -104,6 +104,16 @@ pub struct SearchHit {
     pub versions: Vec<String>,
     #[serde(default)]
     pub loaders: Vec<String>,
+    /// the project's featured gallery image, if it set one: the gallery
+    /// view's banner
+    #[serde(default)]
+    pub featured_gallery: Option<String>,
+    #[serde(default)]
+    pub gallery: Vec<String>,
+    /// the icon's dominant colour (0xRRGGBB): the banner's fill when there
+    /// is no gallery image
+    #[serde(default)]
+    pub color: Option<u32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

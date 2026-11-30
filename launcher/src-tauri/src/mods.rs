@@ -830,14 +830,13 @@ fn jar_mod_ids(path: &std::path::Path) -> Vec<String> {
 
 /// Install each `(project, mod id)` whose mod isn't already in the profile's
 /// mods/, as the newest version for the instance. Ones Modrinth has no build
-/// of for this version are skipped. Returns the required dependencies of
-/// every mod added, one list each.
+/// of for this version are skipped. Returns every mod added.
 async fn install_missing(
     app: &AppHandle,
     profile: &Profile,
     dir: &std::path::Path,
     wanted: &[(&'static str, &'static str)],
-) -> Vec<Vec<mr::VersionDependency>> {
+) -> Vec<Added> {
     let held = {
         let dir = dir.to_path_buf();
         tokio::task::spawn_blocking(move || fabric_mod_ids(&dir)).await.unwrap_or_default()
@@ -856,18 +855,73 @@ async fn install_missing(
             let _permit = limit.acquire_owned().await.ok()?;
             let state = app.state::<AppState>();
             let ver = mr::project_version_for_loader(&state.client, project, &game_version, Some("fabric")).await.ok()?;
-            let deps = ver.dependencies.clone();
-            install_version_file(app.clone(), state, profile_id, "mod", dir, ver).await.ok()?;
-            Some(deps)
+            let (deps, version_id) = (ver.dependencies.clone(), ver.id.clone());
+            let file = install_version_file(app.clone(), state, profile_id, "mod", dir, ver).await.ok()?.filename;
+            Some(Added { project: project.to_string(), version_id, file, deps })
         });
     }
     let mut added = Vec::new();
     while let Some(done) = jobs.join_next().await {
-        if let Ok(Some(deps)) = done {
-            added.push(deps);
+        if let Ok(Some(mod_added)) = done {
+            added.push(mod_added);
         }
     }
     added
+}
+
+/// A mod [`install_missing`] put in mods/.
+struct Added {
+    project: String,
+    version_id: String,
+    file: String,
+    deps: Vec<mr::VersionDependency>,
+}
+
+/// How many older builds of a mod [`step_back_clashes`] tries before it
+/// leaves the clash for the mods page to show.
+const CLASH_TRIES: usize = 4;
+
+/// Newest builds don't always load together: Sodium 0.9.3 for 26.3 shuts
+/// out every Iris build there is for it. For each mod just added whose
+/// `breaks` rules out another mod present, step it back to the newest older
+/// build that loads with the rest (releases first). Mods the player already
+/// had are left alone.
+async fn step_back_clashes(app: &AppHandle, state: &State<'_, AppState>, profile: &Profile, dir: &std::path::Path, added: &[Added]) {
+    let read = |d: std::path::PathBuf| async move { tokio::task::spawn_blocking(move || crate::deps::clashes(&d)).await.unwrap_or_default() };
+    let clashes = read(dir.to_path_buf()).await;
+    let mut done = std::collections::HashSet::new();
+    for (breaker, _) in clashes {
+        let Some(a) = added.iter().find(|a| a.file == breaker) else { continue };
+        if !done.insert(breaker.clone()) {
+            continue;
+        }
+        let Ok(versions) = mr::project_versions_for_loader(&state.client, &a.project, &profile.game_version, Some("fabric")).await else {
+            continue;
+        };
+        let Some(at) = versions.iter().position(|v| v.id == a.version_id) else { continue };
+        let mut older: Vec<mr::Version> = versions.into_iter().skip(at + 1).collect();
+        older.sort_by_key(|v| v.version_type != "release");
+        for ver in older.into_iter().take(CLASH_TRIES) {
+            let Ok(got) = install_version_file(app.clone(), state.clone(), profile.id.clone(), "mod", dir.to_path_buf(), ver).await else {
+                continue;
+            };
+            let (d, old, new, game) = (dir.to_path_buf(), breaker.clone(), got.filename.clone(), profile.game_version.clone());
+            let fits = tokio::task::spawn_blocking(move || {
+                crate::deps::update_problems(&d, &old, &new, &game).is_empty() && !crate::deps::clashes(&d).iter().any(|(b, _)| *b == new)
+            })
+            .await
+            .unwrap_or(false);
+            // keep the older build when it fits, else take it back out
+            let drop = if fits { breaker.clone() } else { got.filename.clone() };
+            if got.filename != breaker {
+                let _ = std::fs::remove_file(dir.join(&drop));
+                let _ = state.patch_profile(&profile.id, |p| p.mod_filenames.retain(|f| *f != drop));
+            }
+            if fits {
+                break;
+            }
+        }
+    }
 }
 
 /// Make sure a Fabric profile has Fabric API before launch. Returns whether
@@ -964,14 +1018,15 @@ pub async fn install_dusk_essentials(
     }
     let held = fabric_mod_ids(&dir);
     let added = install_missing(&app, &profile, &dir, &dusk_essentials(&profile.game_version)).await;
-    let deps: Vec<_> = added.iter().flatten().cloned().collect();
-    let added = added.len();
+    let deps: Vec<_> = added.iter().flat_map(|a| a.deps.iter().cloned()).collect();
+    let count = added.len();
     // nothing resolved on a fresh instance: Modrinth is unreachable, and the
     // first-run seed falls back to the bundled pack on this error
-    if added == 0 && held.is_empty() {
+    if count == 0 && held.is_empty() {
         return Err("Couldn't reach Modrinth for Dusk Essentials.".into());
     }
     install_required_deps(&app, &state, &profile, &dir, deps).await;
+    step_back_clashes(&app, &state, &profile, &dir, &added).await;
     // the tuned Sodium settings come with Sodium: run again on an instance
     // that already had it, it leaves the player's own settings alone
     if !held.contains("sodium") {
@@ -979,7 +1034,7 @@ pub async fn install_dusk_essentials(
             crate::modpacks::seed_dusk_defaults(root);
         }
     }
-    Ok(added)
+    Ok(count)
 }
 
 /// Add the performance set (plus Fabric API) to a Fabric profile, skipping
@@ -997,8 +1052,9 @@ pub async fn install_performance_mods(
     let mut wanted = vec![FABRIC_API];
     wanted.extend_from_slice(PERFORMANCE_MODS);
     let added = install_missing(&app, &profile, &dir, &wanted).await;
-    let deps = added.iter().flatten().cloned().collect();
+    let deps = added.iter().flat_map(|a| a.deps.iter().cloned()).collect();
     install_required_deps(&app, &state, &profile, &dir, deps).await;
+    step_back_clashes(&app, &state, &profile, &dir, &added).await;
     Ok(added.len())
 }
 

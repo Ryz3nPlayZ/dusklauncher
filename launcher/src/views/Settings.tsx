@@ -267,6 +267,19 @@ export default function SettingsView({
                   ]}
                 />
               </Row>
+              <Row
+                label="NO LAG"
+                hint="For slow computers: a still background, a picture of your character instead of a live 3D one, and no blur or animations."
+              >
+                <Choice
+                  value={settings.noLag ? 'on' : 'off'}
+                  onPick={(v) => set({ noLag: v === 'on' })}
+                  options={[
+                    { value: 'off', label: 'OFF' },
+                    { value: 'on', label: 'ON' },
+                  ]}
+                />
+              </Row>
               <Row label="REDUCE MOTION" hint="Freezes the scene and the player animation.">
                 <Choice
                   value={settings.reduceMotion ? 'on' : 'off'}

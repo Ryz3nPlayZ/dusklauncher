@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react';
-import type { Account } from '../lib/api';
+import { useRef, useState, type ReactNode } from 'react';
+import type { Account, Settings } from '../lib/api';
+import AccountMenu from './AccountMenu';
 import type { Route } from '../routes';
 import PlayerHead from './PlayerHead';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -28,6 +29,9 @@ export default function Nav({
   skin,
   claimable = 0,
   update,
+  settings = null,
+  onSettings,
+  onAccountChange,
 }: {
   route: Route;
   onRoute: (r: Route) => void;
@@ -37,7 +41,12 @@ export default function Nav({
   claimable?: number;
   /** the launcher-update button, when there is one */
   update?: ReactNode;
+  settings?: Settings | null;
+  onSettings?: (patch: Partial<Settings>) => void;
+  onAccountChange?: () => Promise<void> | void;
 }) {
+  const [menu, setMenu] = useState(false);
+  const profileRef = useRef<HTMLButtonElement>(null);
   if (LEGACY) return <NavLegacy route={route} onRoute={onRoute} account={account} skin={skin} claimable={claimable} />;
   return (
     <header className="nav" data-tauri-drag-region>
@@ -75,13 +84,29 @@ export default function Nav({
       <div id="nav-social" className="nav__slot" />
 
       <button
-        className={['nav__profile', route === 'profile' ? 'is-active' : ''].join(' ')}
-        onClick={() => onRoute('profile')}
-        title={account ? 'Your profile' : 'Sign in'}
+        ref={profileRef}
+        className={['nav__profile', route === 'profile' || menu ? 'is-active' : ''].join(' ')}
+        onClick={() => setMenu((v) => !v)}
+        aria-expanded={menu}
+        aria-haspopup="dialog"
+        title={account ? 'Accounts' : 'Sign in'}
       >
         <PlayerHead skin={skin} size={22} />
         <span className="nav__profile-name">{account?.username ?? 'Sign in'}</span>
       </button>
+
+      <AccountMenu
+        open={menu}
+        onClose={() => setMenu(false)}
+        anchor={profileRef}
+        account={account}
+        skin={skin}
+        settings={settings}
+        onSettings={(patch) => onSettings?.(patch)}
+        onAccountChange={() => onAccountChange?.()}
+        onProfile={() => onRoute('profile')}
+        onOfflineSetup={() => onRoute('settings')}
+      />
 
       <button
         className={['nav__icon', route === 'settings' ? 'is-active' : ''].join(' ')}

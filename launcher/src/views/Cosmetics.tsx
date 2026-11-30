@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AccessorySwatch from '../components/AccessorySwatch';
-import CapeSwatch from '../components/CapeSwatch';
 import PlayerRender, { POSES, type AccessoryView, type Pose } from '../components/PlayerRender';
-import SkinSnapshot from '../components/SkinSnapshot';
+import SkinSnapshot, { CapeSnapshot } from '../components/SkinSnapshot';
 import Outfits from '../components/Outfits';
 import { NavCell, NavLabel, PxBox, PxButton, TT } from '../components/px/Px';
 import {
@@ -417,7 +416,12 @@ export default function Cosmetics({
                           onKeyDown={(e) => e.key === 'Enter' && void wearMcCape(c.id)}
                         >
                           <div className="skin-tile__stage">
-                            <CapeSwatch src={c.texture} scale={6} />
+                            <CapeSnapshot
+                              cape={c.texture}
+                              skin={current ? data[current.name] : null}
+                              model={modelOf(current ?? undefined) ?? 'auto'}
+                              elytra={elytra}
+                            />
                           </div>
                           <span className="skin-tile__name">
                             <TT size={16} tone={c.active ? 'green' : 'dim'} keep>
@@ -469,7 +473,14 @@ export default function Cosmetics({
                             .join(' · ')}
                         >
                           <div className="skin-tile__stage">
-                            <CapeSwatch src={capeData[c.id]?.cape} scale={6} frameMs={c.frameMs} />
+                            <CapeSnapshot
+                              cape={capeData[c.id]?.cape}
+                              ears={capeData[c.id]?.ears}
+                              frameMs={c.frameMs}
+                              skin={current ? data[current.name] : null}
+                              model={modelOf(current ?? undefined) ?? 'auto'}
+                              elytra={elytra}
+                            />
                           </div>
                           <span className="skin-tile__name">
                             <TT size={16} tone={wornCape === c.id ? 'green' : 'dim'} keep>
