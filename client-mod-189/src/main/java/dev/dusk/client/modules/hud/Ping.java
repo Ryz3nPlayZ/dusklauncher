@@ -4,10 +4,10 @@ import dev.dusk.client.hud.HudContext;
 import dev.dusk.client.hud.TextHud;
 import dev.dusk.client.module.setting.BoolSetting;
 import dev.dusk.client.util.Fmt;
+import dev.dusk.client.util.PingTracker;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.network.NetworkPlayerInfo;
 
-/** "42 ms": the latency the server reports for you in the tab list. */
+/** "42 ms": measured on a status connection (the tab-list value behind proxies is fiction). */
 public class Ping extends TextHud {
     private static final int GREEN = 0xFF55FF55, RED = 0xFFFF5555;
     private final BoolSetting dynamicColor = add(new BoolSetting("dynamicColor", "Colour by latency", true));
@@ -21,8 +21,7 @@ public class Ping extends TextHud {
 
     public static int ping(Minecraft mc) {
         if (mc.thePlayer == null || mc.getNetHandler() == null) return 0;
-        NetworkPlayerInfo info = mc.getNetHandler().getPlayerInfo(mc.thePlayer.getUniqueID());
-        return info == null ? 0 : Math.max(0, info.getResponseTime());
+        return PingTracker.measure(mc);
     }
 
     @Override

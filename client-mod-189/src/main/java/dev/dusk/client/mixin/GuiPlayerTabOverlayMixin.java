@@ -1,6 +1,7 @@
 package dev.dusk.client.mixin;
 
 import dev.dusk.client.modules.render.TabPing;
+import dev.dusk.client.util.PingTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiPlayerTabOverlay;
 import net.minecraft.client.network.NetworkPlayerInfo;
@@ -24,7 +25,8 @@ public abstract class GuiPlayerTabOverlayMixin {
     private void dusk$ping(int columnWidth, int x, int y, NetworkPlayerInfo info, CallbackInfo ci) {
         if (!TabPing.active()) return;
         ci.cancel();
-        int latency = info.getResponseTime();
+        // our own row is measured, not whatever the server last made up
+        int latency = PingTracker.ownLatency(Minecraft.getMinecraft(), info);
         String text = TabPing.text(latency);
         Minecraft.getMinecraft().fontRendererObj.drawStringWithShadow(text,
                 x + columnWidth - 11 - Minecraft.getMinecraft().fontRendererObj.getStringWidth(text),

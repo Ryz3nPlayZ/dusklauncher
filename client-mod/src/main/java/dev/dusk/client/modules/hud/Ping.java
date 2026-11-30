@@ -6,7 +6,7 @@ import dev.dusk.client.hud.TextHud;
 import dev.dusk.client.module.setting.BoolSetting;
 import net.minecraft.client.Minecraft;
 
-/** Flex-HUD's Ping: "42 ms", measured with its own ping requests and green-to-red by latency. */
+/** Flex-HUD's Ping: "42 ms", its own ping requests with the tab-list value as fallback, green-to-red by latency. */
 public class Ping extends TextHud {
     private static final int GREEN = 0xFF55FF55, RED = 0xFFFF5555;
 
@@ -29,7 +29,7 @@ public class Ping extends TextHud {
     protected String text(HudContext ctx) {
         if (ctx.player() == null) return null;
         if (ctx.mc().getCurrentServer() == null) return hideWhenOffline.get() ? null : "Offline";
-        return PingTracker.ping() + " ms";
+        return PingTracker.ping(ctx.mc()) + " ms";
     }
 
     @Override
@@ -40,7 +40,7 @@ public class Ping extends TextHud {
     @Override
     protected int color(HudContext ctx) {
         if (!dynamicColor.get()) return textColor();
-        long ping = ctx.editing() && ctx.mc().getCurrentServer() == null ? 20 : PingTracker.ping();
+        long ping = ctx.editing() && ctx.mc().getCurrentServer() == null ? 20 : PingTracker.ping(ctx.mc());
         return Tps.lerp(ping / 1000f, GREEN, RED);
     }
 }
