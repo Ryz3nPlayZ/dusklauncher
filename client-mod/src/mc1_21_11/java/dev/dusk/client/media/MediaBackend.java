@@ -36,7 +36,7 @@ public final class MediaBackend {
 
     public static void init() {
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
-            if (pendingReplay == null || !mc.isGameLoadFinished() || !(Compat.currentScreen(mc) instanceof TitleScreen || Compat.currentScreen(mc) instanceof DuskTitleScreen)) return;
+            if (pendingReplay == null || !mc.isGameLoadFinished() || !(Compat.currentScreen(mc) instanceof TitleScreen || Compat.currentScreen(mc) instanceof DuskTitleScreen || Compat.currentScreen(mc) instanceof dev.dusk.client.gui.DuskLobbyScreen)) return;
             Path file = Path.of(pendingReplay);
             pendingReplay = null;
             String why = watch(file);

@@ -3,7 +3,7 @@ package dev.dusk.client.media.impl;
 import com.google.gson.JsonObject;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.dusk.client.compat.Compat;
-import dev.dusk.client.gui.DuskTitleScreen;
+import dev.dusk.client.gui.DuskLobbyScreen;
 import dev.dusk.client.media.Mcpr;
 import dev.dusk.client.media.MediaScreen;
 import dev.dusk.client.mixin.media.MinecraftAccessor;
@@ -586,7 +586,7 @@ public final class ReplayPlayer {
     }
 
     private Screen back(Minecraft mc) {
-        return new MediaScreen(new DuskTitleScreen(), clip ? MediaScreen.CLIPS : MediaScreen.REPLAYS);
+        return new MediaScreen(DuskLobbyScreen.menu(), clip ? MediaScreen.CLIPS : MediaScreen.REPLAYS);
     }
 
     // ---- hooks --------------------------------------------------------------------

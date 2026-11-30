@@ -58,6 +58,20 @@ public final class DuskConfig {
     public String keyboardLayout = "100";
     /** In game: a toast when a friend messages you, comes online or sends a request. */
     public boolean friendToasts = true;
+    /** The menu after launch: the lobby (true), or Dusk's plain title screen. */
+    public boolean lobby = true;
+    /** Lobby backdrop: "world" (a still 360° of the last place you played), "panorama" (vanilla) or "scene" (the launcher's). */
+    public String lobbyBackdrop = "world";
+    /** Lobby music: "scene" (fits the last place), "menu", "creative", "game", "nether", "end", "underwater" or "off". */
+    public String lobbyMusic = "scene";
+    /** Whether pausing in a world refreshes the lobby's 360° of it. */
+    public boolean lobbyCapture = true;
+    /** Blur the lobby backdrop like vanilla menus do. */
+    public boolean lobbyBlur = false;
+    /** How much the lobby darkens its backdrop, 0–80 (percent). */
+    public int lobbyDim = 25;
+    /** Lobby home cards, in order: "clock", "friends", "quests", "session". */
+    public List<String> lobbyWidgets = new ArrayList<>(List.of("clock", "friends", "quests", "session"));
 
     private static DuskConfig instance;
 

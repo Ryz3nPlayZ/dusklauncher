@@ -2,26 +2,20 @@ package dev.dusk.client.gui;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.mojang.realmsclient.RealmsMainScreen;
-import dev.dusk.client.account.AccountSwitcher;
-import dev.dusk.client.account.LauncherLink;
 import dev.dusk.client.compat.Compat;
-import dev.dusk.client.social.Heads;
 import dev.dusk.client.social.SocialNotifier;
 import dev.dusk.client.compat.SkinCompat;
 import dev.dusk.client.config.DuskConfig;
 import dev.dusk.client.media.MediaScreen;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
 import net.minecraft.client.gui.screens.options.AccessibilityOptionsScreen;
 import net.minecraft.client.gui.screens.options.LanguageSelectScreen;
-import net.minecraft.client.gui.screens.options.SkinCustomizationScreen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,16 +43,8 @@ public class DuskTitleScreen extends DuskScreen {
     /** Modern look: the version line's left edge. */
     private int edge;
 
-    // the account menu under the pill: the launcher's saved accounts, then Skin Customization
-    private static final int MENU_W = 168, ROW_H = 20;
-    private static final RemoteImages HEADS = new RemoteImages(0);
-    private record Row(int y, @Nullable LauncherLink.Account account, String text, @Nullable Runnable run) {}
-    private boolean menuOpen;
-    /** Null while the launcher is being asked. */
-    @Nullable private List<LauncherLink.Account> menuAccounts;
-    @Nullable private String menuStatus, switching;
-    private boolean menuError;
-    private int menuGen, menuX, menuY, menuH;
+    /** the launcher's saved accounts, then Skin Customization, under the pill */
+    private final AccountMenu menu = new AccountMenu(this, this::init);
 
     public DuskTitleScreen() {
         super(Component.literal("DUSK"));
@@ -85,7 +71,7 @@ public class DuskTitleScreen extends DuskScreen {
             // 5 | 28 face | 10 | name | 14
             faceScale = Math.max(1, Math.round(28 * v / 8));
             int pw = px(5, v) + 8 * faceScale + px(10, v) + this.font.width(username()) + px(14, v);
-            account = new Action(ix - ig - pw, top, pw, ib, "", null, "Account", Theme.Kind.NORMAL, this::toggleMenu);
+            account = new Action(ix - ig - pw, top, pw, ib, "", null, "Account", Theme.Kind.NORMAL, menu::toggle);
             actions.add(account);
         }
         int topH = top * 2 + ib;
@@ -130,10 +116,8 @@ public class DuskTitleScreen extends DuskScreen {
             // inset | face | gap | name | half the pill's height, so the name
             // sits as far from the round end as the face does from the other
             faceScale = 0;
-            int faceGui = (int) Math.ceil(faceWindowPx(ib) / Px.gui());
-            int inset = (ib - faceGui) / 2;
-            int pw = inset + faceGui + Math.max(4, px(10, v)) + this.font.width(username()) * 17 / 20 + ib / 2;
-            account = new Action(ix - ig - pw, top, pw, ib, "", null, "Account", Theme.Kind.NORMAL, this::toggleMenu);
+            int pw = AccountMenu.pillWidth(this.minecraft, username(), ib, Math.max(4, px(10, v)));
+            account = new Action(ix - ig - pw, top, pw, ib, "", null, "Account", Theme.Kind.NORMAL, menu::toggle);
             actions.add(account);
         }
         int topH = top * 2 + ib;
@@ -155,92 +139,6 @@ public class DuskTitleScreen extends DuskScreen {
         add(x0 + half + gap, y, half, bh, "Quit", null, Theme.Kind.NORMAL, this::quit);
         y += bh;
         wardrobe(x0, titleY + markH + logoGap, y - titleY - markH - logoGap, bh, bh, v);
-    }
-
-    /** The account face's size in window pixels: whole pixels per texel, inset in a cell {@code ib} tall. */
-    private static int faceWindowPx(int ib) {
-        int room = (int) Math.round(ib * Px.gui() * 0.66);
-        return Math.max(8, room / 8 * 8);
-    }
-
-    private void openSkins() {
-        if (this.minecraft != null) open(new SkinCustomizationScreen(this, this.minecraft.options));
-    }
-
-    private void toggleMenu() {
-        menuOpen = !menuOpen;
-        if (switching == null) menuStatus = null;
-        if (menuOpen) loadAccounts();
-    }
-
-    private void loadAccounts() {
-        if (!LauncherLink.available() || this.minecraft == null) return;
-        Minecraft mc = this.minecraft;
-        int gen = ++menuGen;
-        Thread t = new Thread(() -> {
-            List<LauncherLink.Account> list;
-            String err = null;
-            try {
-                list = LauncherLink.accounts();
-            } catch (IOException e) {
-                list = List.of();
-                err = e.getMessage();
-            }
-            List<LauncherLink.Account> l = list;
-            String e = err;
-            mc.execute(() -> {
-                if (gen != menuGen) return;
-                menuAccounts = l;
-                if (e != null) {
-                    menuStatus = e;
-                    menuError = true;
-                }
-            });
-        }, "duskclient-accounts");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    private void switchTo(LauncherLink.Account a) {
-        if (switching != null) return;
-        switching = a.uuid();
-        menuStatus = "Signing in as " + a.username() + "\u2026";
-        menuError = false;
-        AccountSwitcher.switchTo(a.uuid(), err -> {
-            switching = null;
-            if (err == null) {
-                menuOpen = false;
-                menuStatus = null;
-                menuAccounts = null;
-                init();
-            } else {
-                menuStatus = err;
-                menuError = true;
-            }
-        });
-    }
-
-    /** The menu's rows from {@code menuY} down; only rows with a {@code run} can be clicked. */
-    private List<Row> menuRows() {
-        List<Row> rows = new ArrayList<>();
-        int y = menuY + 4;
-        if (!LauncherLink.available()) {
-            rows.add(new Row(y, null, "Start the game from the launcher to switch", null));
-            y += ROW_H;
-        } else if (menuAccounts == null) {
-            rows.add(new Row(y, null, "Loading accounts\u2026", null));
-            y += ROW_H;
-        } else if (menuAccounts.isEmpty()) {
-            rows.add(new Row(y, null, "No saved accounts", null));
-            y += ROW_H;
-        } else {
-            for (LauncherLink.Account a : menuAccounts) {
-                rows.add(new Row(y, a, a.username(), a.active() ? null : () -> switchTo(a)));
-                y += ROW_H;
-            }
-        }
-        rows.add(new Row(y + 5, null, "Skin Customization", this::openSkins));
-        return rows;
     }
 
     private void openWorlds() {
@@ -386,11 +284,11 @@ public class DuskTitleScreen extends DuskScreen {
             if (a.icon != null) a.icon.draw(c, lx - iw, a.y + (a.h - a.icon.height() * labelScale) / 2, up, labelScale);
             Theme.label(c, a.label, lx, ly, up, lo, labelScale);
         }
-        if (tipFor != null && !menuOpen) tip(c, tipFor);
+        if (tipFor != null && !menu.isOpen()) tip(c, tipFor);
 
         String version = version();
         c.text(version, cx - c.textWidth(version) / 2, versionY, Theme.TEXT_FAINT, !Theme.modern());
-        if (menuOpen) drawMenu(c, mouseX, mouseY);
+        if (account != null) menu.draw(c, account.x + account.w, account.y + account.h + 4, mouseX, mouseY);
     }
 
     private void drawModern(Canvas c, int mouseX, int mouseY) {
@@ -399,12 +297,12 @@ public class DuskTitleScreen extends DuskScreen {
         for (Action a : actions) {
             boolean hover = a.contains(mouseX, mouseY);
             if (a.label.isEmpty()) {
-                Glass.cell(c, a.x, a.y, a.w, a.h, hover);
                 if (hover) tipFor = a;
                 if (a == account) {
-                    drawAccountModern(c, a, hover);
+                    AccountMenu.drawPill(c, a.x, a.y, a.w, a.h, hover);
                     continue;
                 }
+                Glass.cell(c, a.x, a.y, a.w, a.h, hover);
                 a.icon.drawCentered(c, a.x + a.w / 2f, a.y + a.h / 2f, Glass.glyph(hover), iconScale);
                 if (a.icon == Icons.CHAT) badge(c, a, SocialNotifier.badge());
                 if (a.icon == Icons.STAR) badge(c, a, SocialNotifier.ready());
@@ -414,67 +312,9 @@ public class DuskTitleScreen extends DuskScreen {
             Glass.bar(c, a.x, a.y, a.w, a.h, hover, false, primary);
             Glass.label(c, a.label, a.x, a.y, a.w, a.h, Glass.text(hover, false, primary));
         }
-        if (tipFor != null && !menuOpen) tip(c, tipFor);
+        if (tipFor != null && !menu.isOpen()) tip(c, tipFor);
         c.text(version(), edge, versionY, 0x8CFFFFFF, false);
-        if (menuOpen) drawMenu(c, mouseX, mouseY);
-    }
-
-    /** The account menu, right-aligned under the pill. */
-    private void drawMenu(Canvas c, int mouseX, int mouseY) {
-        if (account == null) return;
-        menuX = Math.max(4, account.x + account.w - MENU_W);
-        menuY = account.y + account.h + 4;
-        List<Row> rows = menuRows();
-        List<String> status = menuStatus == null ? List.of() : wrap(c, menuStatus, MENU_W - 16);
-        Row last = rows.get(rows.size() - 1);
-        int bottom = last.y + ROW_H + (status.isEmpty() ? 0 : 3 + 10 * status.size()) + 4;
-        menuH = bottom - menuY;
-        Vanilla.popBox(c, menuX, menuY, MENU_W, menuH);
-        c.fill(menuX + 8, last.y - 3, menuX + MENU_W - 8, last.y - 2, Theme.modern() ? Theme.LINE_2 : 0x33FFFFFF);
-        for (Row r : rows) {
-            boolean hover = r.run != null && Vanilla.inside(mouseX, mouseY, menuX, r.y, MENU_W, ROW_H);
-            if (hover) {
-                if (Theme.modern()) Round.fill(c, menuX + 3, r.y, MENU_W - 6, ROW_H, 4, Theme.HOVER);
-                else c.fill(menuX + 1, r.y, menuX + MENU_W - 1, r.y + ROW_H, 0x22FFFFFF);
-            }
-            int ty = r.y + (ROW_H - 7) / 2, tx = menuX + 26, max = menuX + MENU_W - 8 - tx;
-            if (r.account != null) {
-                LauncherLink.Account a = r.account;
-                Heads.draw(c, HEADS, a.uuid(), menuX + 8, r.y + (ROW_H - 12) / 2, 12);
-                String side = a.uuid().equals(switching) ? "\u2026" : a.active() ? "In use" : "";
-                int sw = side.isEmpty() ? 0 : c.textWidth(side) + 6;
-                if (!side.isEmpty()) c.text(side, menuX + MENU_W - 8 - c.textWidth(side), ty, Theme.TEXT_FAINT, false);
-                c.text(Theme.ellipsize(c, r.text, max - sw), tx, ty, a.active() ? Theme.ACCENT : Theme.TEXT, false);
-            } else if (r.run != null) {
-                Icons.PERSON.draw(c, menuX + 8 + (12 - Icons.PERSON.width()) / 2, r.y + (ROW_H - Icons.PERSON.height()) / 2,
-                        hover ? Theme.TEXT : Theme.TEXT_MUTED, 1);
-                c.text(Theme.ellipsize(c, r.text, max), tx, ty, Theme.TEXT, false);
-            } else {
-                c.text(Theme.ellipsize(c, r.text, MENU_W - 16), menuX + 8, ty, Theme.TEXT_MUTED, false);
-            }
-        }
-        int sy = last.y + ROW_H + 3;
-        for (String line : status) {
-            c.text(line, menuX + 8, sy, menuError ? Theme.BAD : Theme.TEXT_MUTED, false);
-            sy += 10;
-        }
-    }
-
-    /** {@code text} broken at spaces into lines at most {@code max} wide. */
-    private static List<String> wrap(Canvas c, String text, int max) {
-        List<String> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (String word : text.split(" ")) {
-            String next = line.isEmpty() ? word : line + " " + word;
-            if (c.textWidth(next) > max && !line.isEmpty()) {
-                lines.add(line.toString());
-                line = new StringBuilder(word);
-            } else {
-                line = new StringBuilder(next);
-            }
-        }
-        if (!line.isEmpty()) lines.add(line.toString());
-        return lines;
+        if (account != null) menu.draw(c, account.x + account.w, account.y + account.h + 4, mouseX, mouseY);
     }
 
     private void tip(Canvas c, Action a) {
@@ -488,29 +328,6 @@ public class DuskTitleScreen extends DuskScreen {
 
     private String version() {
         return "Dusk " + modVersion() + "  \u00b7  Minecraft " + mcVersion();
-    }
-
-    /** The modern account pill: the face, whole window pixels to the texel, then the name in sans. */
-    private void drawAccountModern(Canvas c, Action a, boolean hover) {
-        if (this.minecraft == null) return;
-        String tex = Compat.localSkin(this.minecraft);
-        double g = Px.gui();
-        int face = faceWindowPx(a.h), k = face / 8;
-        int hw = (int) Math.round(a.h * g);
-        int inset = (hw - face) / 2;
-        int wy = (int) Math.round(a.y * g) + inset, wx = (int) Math.round(a.x * g) + inset;
-        c.push();
-        c.scale((float) (1 / g), (float) (1 / g));
-        c.translate(wx, wy);
-        c.scale(k, k);
-        c.blit(tex, 0, 0, 8, 8, 8, 8, 64, 64);
-        c.blit(tex, 0, 0, 40, 8, 8, 8, 64, 64);
-        c.pop();
-        // the name centred in the room between the face and the round end;
-        // the box reaches 4 past each side for Px.sans's own inset
-        int nx = (int) Math.ceil((wx + face) / g) + Math.max(4, a.h / 4);
-        int nr = a.x + a.w - a.h / 2;
-        Px.sans(c, username(), nx - 4, a.y, nr - nx + 8, a.h, Px.Size.S16, Glass.glyph(hover), true, false);
     }
 
     /** Unread messages plus requests, a gold count on the cell's corner like the launcher's sidebar. */
@@ -562,21 +379,7 @@ public class DuskTitleScreen extends DuskScreen {
     @Override
     protected boolean onClick(double mx, double my, int button) {
         if (button != 0) return false;
-        if (menuOpen) {
-            if (Vanilla.inside(mx, my, menuX, menuY, MENU_W, menuH)) {
-                for (Row r : menuRows()) {
-                    if (r.run != null && Vanilla.inside(mx, my, menuX, r.y, MENU_W, ROW_H)) {
-                        if (r.account == null) menuOpen = false;
-                        r.run.run();
-                        break;
-                    }
-                }
-                return true;
-            }
-            // anywhere else closes it, the pill included
-            menuOpen = false;
-            return true;
-        }
+        if (menu.isOpen()) return menu.click(mx, my);
         for (Action a : actions) {
             if (a.contains(mx, my)) {
                 a.run.run();
@@ -588,8 +391,8 @@ public class DuskTitleScreen extends DuskScreen {
 
     @Override
     protected boolean onKey(int key, int scancode, int modifiers) {
-        if (menuOpen && key == InputConstants.KEY_ESCAPE) {
-            menuOpen = false;
+        if (menu.isOpen() && key == InputConstants.KEY_ESCAPE) {
+            menu.close();
             return true;
         }
         if (isSettingsKey(key, scancode)) {

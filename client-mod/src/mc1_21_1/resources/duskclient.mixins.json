@@ -3,6 +3,8 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "lobby.LobbyBackgroundMixin",
+    "lobby.PanoramaCaptureMixin",
     "sound.SoundChangerMixin",
     "namehider.NameHiderMixin",
     "WorldProjectionMixin",

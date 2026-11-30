@@ -378,6 +378,7 @@ public class DuskClient implements ClientModInitializer {
                 DuskStatsScreen.show(DuskStatsScreen.parentOf(stats));
             }
             SocialNotifier.tick(client);
+            dev.dusk.client.lobby.LobbyState.tick(client);
             while (settingsKey.consumeClick()) {
                 Screen current = Compat.currentScreen(client);
                 if (client.player != null && !(current instanceof MenuScreen)) {

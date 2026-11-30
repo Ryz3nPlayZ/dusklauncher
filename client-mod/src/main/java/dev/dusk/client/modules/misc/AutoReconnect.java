@@ -1,6 +1,7 @@
 package dev.dusk.client.modules.misc;
 
 import dev.dusk.client.compat.ScreenWidgets;
+import dev.dusk.client.gui.DuskLobbyScreen;
 import dev.dusk.client.gui.DuskTitleScreen;
 import dev.dusk.client.media.MediaBackend;
 import dev.dusk.client.module.Module;
@@ -61,7 +62,7 @@ public class AutoReconnect extends Module {
             AutoReconnect m = instance;
             if (m == null) return;
             if (screen instanceof DisconnectedScreen) m.decorate(client, screen);
-            else if (screen instanceof JoinMultiplayerScreen || screen instanceof DuskTitleScreen) m.lost = false;
+            else if (screen instanceof JoinMultiplayerScreen || screen instanceof DuskTitleScreen || screen instanceof DuskLobbyScreen) m.lost = false;
         });
     }
 
@@ -112,7 +113,7 @@ public class AutoReconnect extends Module {
         ServerData data = server;
         if (data == null) return;
         // a failed attempt lands on a new disconnect screen, which counts down again
-        Screen parent = new JoinMultiplayerScreen(new DuskTitleScreen());
+        Screen parent = new JoinMultiplayerScreen(DuskLobbyScreen.menu());
         ConnectScreen.startConnecting(parent, mc, ServerAddress.parseString(data.ip), data, false, null);
     }
 }
