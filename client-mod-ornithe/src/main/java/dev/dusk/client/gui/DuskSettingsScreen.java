@@ -60,7 +60,8 @@ public class DuskSettingsScreen extends MenuScreen {
             "skyblockstats", "hypixel", "slotlock", "totemtweaks", "cooldowns", "glintcolor", "itempickups",
             "scrolltooltips", "bedwarsteams", "bedwarsupgrades", "heightlimit", "bedwarsalerts",
             "saturation", "blockabove", "customtext", "battery", "playercount",
-            "chatsearch", "chatheads", "chatmentions", "chatcopy", "chatfilter"));
+            "chatsearch", "chatheads", "chatmentions", "chatcopy", "chatfilter",
+            "numericalenchants", "hurtcam"));
 
     private enum Tab {
         ALL("All", "All modules", null, Icons.GRID), NEW("New", "New modules", null, Icons.SPARKLE),
