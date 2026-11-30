@@ -335,6 +335,19 @@ public class MediaScreen extends PanelScreen {
     }
 
     private void drawEmpty(Canvas c) {
+        String[] text = empty(tab);
+        String head = text[0], body = text[1];
+        int y = listY + 12;
+        Theme.label(c, head, listX + (listW - Theme.labelWidth(c, head, 1.5f)) / 2, y, Theme.LABEL_UP, Theme.LABEL_LO, 1.5f);
+        y += 20;
+        for (String line : wrap(c, body, Math.min(listW, 300))) {
+            c.text(line, listX + (listW - c.textWidth(line)) / 2, y, Theme.TEXT_MUTED, false);
+            y += 10;
+        }
+    }
+
+    /** {heading, how to make some} for an empty tab. */
+    private static String[] empty(int tab) {
         String head, body;
         Clips cl = clips();
         boolean off = cl == null || cl.mode().equals("off");
@@ -354,13 +367,7 @@ public class MediaScreen extends PanelScreen {
                 head = "NO SCREENSHOTS YET";
                 body = "Press F2 in game.";
         }
-        int y = listY + 12;
-        Theme.label(c, head, listX + (listW - Theme.labelWidth(c, head, 1.5f)) / 2, y, Theme.LABEL_UP, Theme.LABEL_LO, 1.5f);
-        y += 20;
-        for (String line : wrap(c, body, Math.min(listW, 300))) {
-            c.text(line, listX + (listW - c.textWidth(line)) / 2, y, Theme.TEXT_MUTED, false);
-            y += 10;
-        }
+        return new String[] {head, body};
     }
 
     private void drawTile(Canvas c, Entry e, int x, int y, int mx, int my) {
@@ -529,7 +536,7 @@ public class MediaScreen extends PanelScreen {
         };
     }
 
-    private List<Row> rows() {
+    private static List<Row> rows() {
         List<Row> rows = new ArrayList<>();
         final Clips c = clips();
         if (c == null) {
@@ -688,5 +695,70 @@ public class MediaScreen extends PanelScreen {
         thumbs.releaseAll();
         full.releaseAll();
         worker.shutdown();
+    }
+
+    // ---- for Dusk+ (DuskApi); its tabs are 0 screenshots, 1 videos, 2 clips, 3 replays, 4 settings ----
+
+    /** Dusk+'s tab as this screen's, or -1 for replays, which 1.8.9 doesn't have. */
+    private static int ours(int tab) {
+        return tab == 4 ? SETTINGS : tab >= 0 && tab < 3 ? tab : -1;
+    }
+
+    public static Path folder(int tab) {
+        return ours(tab) == SCREENSHOTS ? screenshotsDir() : ScreenRecorder.videosDir();
+    }
+
+    /** Each {path, title, info line}, newest first; reads the folder, so off the render thread. */
+    public static List<Object[]> files(int tab) {
+        List<Object[]> out = new ArrayList<>();
+        int t = ours(tab);
+        if (t < 0 || t == SETTINGS) return out;
+        for (Entry e : list(folder(tab), t)) out.add(new Object[] {e.path.toString(), title(e), info(e)});
+        return out;
+    }
+
+    /** A screenshot's bytes or a video's thumbnail, or null. */
+    public static byte[] image(int tab, Path p) throws IOException {
+        Path f = ours(tab) == SCREENSHOTS ? p : p.resolveSibling(".thumbs").resolve(p.getFileName() + ".png");
+        return Files.isRegularFile(f) ? Files.readAllBytes(f) : null;
+    }
+
+    public static void delete(int tab, Path p) throws IOException {
+        Files.deleteIfExists(p);
+        if (ours(tab) != SCREENSHOTS) Files.deleteIfExists(p.resolveSibling(".thumbs").resolve(p.getFileName() + ".png"));
+    }
+
+    /** The line under a video tab's grid, or null. */
+    public static String statusLine(int tab) {
+        int t = ours(tab);
+        return t == VIDEOS || t == CLIPS ? status() : null;
+    }
+
+    public static String[] emptyText(int tab) {
+        return ours(tab) < 0 ? new String[] {"NO REPLAYS ON 1.8.9", "World replays need 1.21.11 or newer; clips and videos work here."}
+                : empty(ours(tab));
+    }
+
+    /** The recorder settings, each {"section", "note" or "choice", label, help, choices, current value, enabled}. */
+    public static List<Object[]> settingRows() {
+        List<Object[]> out = new ArrayList<>();
+        for (Row r : rows()) {
+            String kind = r.heading ? "section" : r.pick == null ? "note" : "choice";
+            out.add(new Object[] {kind, r.label, r.desc, r.opts, r.current, r.enabled});
+        }
+        return out;
+    }
+
+    public static void setSetting(int index, String value) {
+        List<Row> rows = rows();
+        if (index < 0 || index >= rows.size()) return;
+        Row r = rows.get(index);
+        if (!r.enabled || r.pick == null) return;
+        for (String[] o : r.opts) {
+            if (o[0].equals(value)) {
+                r.pick.accept(value);
+                return;
+            }
+        }
     }
 }

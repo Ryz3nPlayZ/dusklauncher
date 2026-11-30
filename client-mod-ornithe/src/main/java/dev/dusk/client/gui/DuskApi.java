@@ -245,6 +245,74 @@ public final class DuskApi {
         dev.dusk.client.config.DuskConfig.save();
     }
 
+    // ---- media (Dusk+'s tabs: 0 screenshots, 1 videos, 2 clips, 3 replays, 4 settings) -------
+
+    /** The tab's files, newest first, each {path, title, info}. */
+    public static List<Object[]> media(int tab) {
+        return MediaScreen.files(tab);
+    }
+
+    /** A screenshot's or video thumbnail's PNG bytes, or null. */
+    @Nullable
+    public static byte[] mediaImage(int tab, String path) {
+        try {
+            return MediaScreen.image(tab, java.nio.file.Paths.get(path));
+        } catch (java.io.IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    public static String deleteMedia(int tab, String path) {
+        java.nio.file.Path p = java.nio.file.Paths.get(path);
+        try {
+            MediaScreen.delete(tab, p);
+            return p.getFileName() + " deleted.";
+        } catch (java.io.IOException | RuntimeException e) {
+            return "Could not delete " + p.getFileName() + ": " + e.getMessage();
+        }
+    }
+
+    public static void openMedia(String path) {
+        dev.dusk.client.media.ScreenRecorder.openInOs(java.nio.file.Paths.get(path));
+    }
+
+    public static void openMediaFolder(int tab) {
+        java.nio.file.Path dir = MediaScreen.folder(tab);
+        try {
+            java.nio.file.Files.createDirectories(dir);
+        } catch (java.io.IOException ignored) {
+        }
+        dev.dusk.client.media.ScreenRecorder.openInOs(dir);
+    }
+
+    public static boolean canWatchMedia() {
+        return true;
+    }
+
+    /** 1.8.9 has no replay viewer; clips and videos are mp4s, so the OS player opens them. */
+    @Nullable
+    public static String watchMedia(String path) {
+        String err = dev.dusk.client.media.ScreenRecorder.openInOs(java.nio.file.Paths.get(path));
+        return err == null ? null : "Could not open it: " + err;
+    }
+
+    @Nullable
+    public static String mediaStatus(int tab) {
+        return MediaScreen.statusLine(tab);
+    }
+
+    public static String[] mediaEmpty(int tab) {
+        return MediaScreen.emptyText(tab);
+    }
+
+    public static List<Object[]> mediaSettings() {
+        return MediaScreen.settingRows();
+    }
+
+    public static void setMediaSetting(int index, String value) {
+        MediaScreen.setSetting(index, value);
+    }
+
     // ---- pages Dusk+ draws itself ------------------------------------------------------------
 
     private static volatile java.util.Set<String> drawn = java.util.Set.of();
