@@ -40,7 +40,11 @@
     "events.PlayerFovMixin",
     "events.AttackEventsMixin",
     "ItemPickupMixin",
-    "InteractionManagerAccessor"
+    "InteractionManagerAccessor",
+    "chat.ChatGuiMixin",
+    "chat.ChatScreenMixin",
+    "chat.ChatPacketMixin",
+    "chat.NameHiderMixin"
   ],
   "injectors": {
     "defaultRequire": 1

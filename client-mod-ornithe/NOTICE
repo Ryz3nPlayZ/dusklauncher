@@ -61,6 +61,17 @@ Modules
   Packs HUD elements, ported.
 - EvergreenHUD: saturation, block above, custom text, battery and player
   count elements; behaviour only.
+- Compact Chat (MIT, Copyright (c) 2025 Caoimhe Byrne,
+  https://github.com/caoimhebyrne/compact-chat): the occurrence counting, the
+  removal of the earlier copy and its options, ported in
+  modules/misc/CompactChat.java and mixin/chat/ChatGuiMixin.java.
+- Plague's Chat Timestamps (MIT, Copyright (c) 2023 PlagueTR,
+  https://github.com/PlagueTR/ChatTimestamps): the timestamp prefix, the hover
+  mode and the format options, ported in modules/misc/ChatTimestamps.java.
+- Chat Heads, InfiniChat / BetterChat (GPL), Chat Patches and Lunar's chat
+  copy: chat heads, longer history and copying a line, behaviour only.
+- AutoGG, HyChatter, ChatBlock and Chatting: auto gg/gl, Hypixel spam hiding
+  and word filtering, behaviour only, no code used.
 
 Cosmetics
 ---------
