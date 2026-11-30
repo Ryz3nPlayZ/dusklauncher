@@ -49,6 +49,29 @@ Modules
 - Mouse Tweaks (BSD-3-Clause, Copyright (c) 2023 Ivan Molodetskikh / YaLTeR,
   https://github.com/YaLTeR/MouseTweaks): drag and scroll-wheel inventory
   logic, rewritten for 1.8.9's GuiContainer in modules/misc/MouseTweaks.java.
+- ZEEG (MIT, Copyright (c) 2026 Zapaxe, https://github.com/Zapaxe/ZEEG):
+  Glint Color's single-colour, rainbow and two-colour modes, ported through
+  Dusk's 1.21.11 GlintColor; on 1.8.9 the colour replaces the glint pass's
+  tint (modules/render/GlintColor.java).
+- Polyfrost BehindYouV3 (licence per repository): back/front view keys with
+  eased camera distance and per-view FOV, ported from Dusk's 1.21.11
+  BehindYou (modules/render/BehindYou.java).
+- Polyfrost PolyTime and PolyWeather (licence per repository): client-side
+  time of day and weather, ported from Dusk's 1.21.11 TimeChanger and
+  WeatherChanger; their IRL-time/weather options are not included.
+- Polyfrost ColorSaturation (licence per repository): the saturation,
+  contrast, brightness and hue grade maths, ported from Dusk's 1.21.11
+  shader (render/ColorGradeRenderer.java, shaders/color_grade.fsh).
+- Confirm Disconnect (LGPL-3.0, MicrocontrollersDev): asking before leaving
+  a world or server, behaviour only (modules/misc/ConfirmDisconnect.java).
+- SimpleWaypoints (LGPL-3.0, xpple): the /waypoint command set and world
+  import, behaviour only (waypoints/, modules/misc/Waypoints.java).
+- BactroMod (No Night Vision): suppressing the Night Vision brightness,
+  behaviour only.
+- OneClient's BetterHurtCam: a hurt-shake strength slider, behaviour only;
+  OneClient's code is not copyable and none is included.
+- Scrollable Tooltips / SimpleScrollToolTips: scrolling an oversized tooltip
+  with Ctrl and the wheel, behaviour only.
 
 Cosmetics
 ---------

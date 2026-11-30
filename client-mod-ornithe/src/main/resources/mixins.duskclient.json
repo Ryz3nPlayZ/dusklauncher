@@ -36,7 +36,19 @@
     "events.GameGuiInvoker",
     "events.GameRendererEventsMixin",
     "events.PlayerFovMixin",
-    "events.AttackEventsMixin"
+    "events.AttackEventsMixin",
+    "RenderExtrasGameRendererMixin",
+    "BehindYouF5Mixin",
+    "WorldTimeWeatherMixin",
+    "ItemGlintColorMixin",
+    "ArmorGlintColorMixin",
+    "ItemPhysicsMixin",
+    "BossBarTitleMixin",
+    "NumericalEnchantsMixin",
+    "NumericalEnchantsClientMixin",
+    "ConfirmDisconnectMixin",
+    "ScrollableTooltipsMixin",
+    "WaypointChatMixin"
   ],
   "injectors": {
     "defaultRequire": 1

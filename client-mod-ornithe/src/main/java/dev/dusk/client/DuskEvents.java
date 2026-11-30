@@ -167,6 +167,7 @@ public final class DuskEvents {
         final Minecraft mc = Minecraft.getInstance();
         Guard.run("Motion Blur", modules.get(MotionBlur.class), () -> MotionBlurRenderer.postPass(partialTicks));
         Guard.run("Nametags", modules.get(Nametags.class), () -> Nametags.renderWorldLast(mc, partialTicks));
+        Guard.run("Render extras", null, () -> RenderExtrasEvents.worldLast(partialTicks));
     }
 
     public static void disconnect() {
