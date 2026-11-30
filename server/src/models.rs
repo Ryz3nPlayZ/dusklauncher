@@ -198,10 +198,6 @@ impl ModelCatalog {
     /// Checks the `models` of a loadout about to be saved: a slot wears one cosmetic of that
     /// slot, a look is one the cosmetic has, and an item with a price is owned.
     pub(crate) fn check_loadout(&self, models: &Value, owned: &BTreeSet<u32>) -> Result<(), ApiError> {
-        if self.is_empty() {
-            // nothing to check against; a server without DUSK_MODELS simply accepts the keys
-            return Ok(());
-        }
         let refused = |what: &str| bad(format!("loadout.models {what}"));
         let entries = models.as_object().ok_or_else(|| refused("must be an object"))?;
         if entries.len() > MAX_MODEL_ENTRIES {
@@ -209,6 +205,13 @@ impl ModelCatalog {
         }
         for (entry, value) in entries {
             let value = value.as_str().ok_or_else(|| refused("names items by their key"))?;
+            if entry.len() > 80 || value.len() > 80 {
+                return Err(refused("has a name that is too long"));
+            }
+            if self.is_empty() {
+                // nothing to check against; a server without DUSK_MODELS accepts any key of the right shape
+                continue;
+            }
             let key = value.to_uppercase();
             if let Some(of) = entry.strip_prefix(LOOK_PREFIX) {
                 let item = self.items.get(&of.to_uppercase()).ok_or_else(|| refused("names a look of an item that is not in the catalog"))?;
@@ -228,5 +231,21 @@ impl ModelCatalog {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn an_empty_catalog_still_checks_the_shape() {
+        let none = ModelCatalog::none();
+        let owned = BTreeSet::new();
+        assert!(none.check_loadout(&json!({ "hat": "COWBOY_HAT", "variant:COWBOY_HAT": "Black" }), &owned).is_ok());
+        assert!(none.check_loadout(&json!({ "hat": 5 }), &owned).is_err());
+        assert!(none.check_loadout(&json!([]), &owned).is_err());
+        assert!(none.check_loadout(&json!({ "hat": "x".repeat(81) }), &owned).is_err());
     }
 }

@@ -761,10 +761,21 @@ fn loadout_ids(loadout: &Map<String, Value>) -> Result<BTreeSet<u32>, ApiError> 
     Ok(out)
 }
 
+/// `models` is the Dusk+ rack's part of the loadout. A loadout sent without it keeps the one
+/// stored (launchers up to v0.7.48 send the whole loadout without knowing about it). An empty
+/// one is stored as is: Dusk+ reads a missing `models` as "no game has synced yet".
+fn keep_models(loadout: &mut Map<String, Value>, mut stored: Map<String, Value>) {
+    if !loadout.contains_key("models") {
+        if let Some(kept) = stored.remove("models") {
+            loadout.insert("models".into(), kept);
+        }
+    }
+}
+
 async fn put_loadout(
     State(app): State<Shared>,
     headers: HeaderMap,
-    Json(loadout): Json<Map<String, Value>>,
+    Json(mut loadout): Json<Map<String, Value>>,
 ) -> ApiResult<Map<String, Value>> {
     let uuid = authed(&app, &headers)?;
     if loadout.len() > 32 {
@@ -780,6 +791,7 @@ async fn put_loadout(
         let name = app.catalog.get(missing).map(|i| i.name.as_str()).unwrap_or("that");
         return Err(ApiError(StatusCode::FORBIDDEN, format!("you don't own {name}")));
     }
+    keep_models(&mut loadout, read_loadout(&db, &uuid)?);
     db.execute(
         "INSERT INTO loadouts (uuid, json, updated_at) VALUES (?1, ?2, ?3)
          ON CONFLICT(uuid) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at",
@@ -2283,6 +2295,24 @@ mod tests {
         assert_eq!(cat[&5].price, PRICE_ANIMATED);
         assert_eq!(cat[&8].price, PRICE_STILL);
         assert_eq!(cat[&16].kind, "accessory");
+    }
+
+    #[test]
+    fn keep_models_merges_the_rack() {
+        let stored = json!({ "cape": 1, "models": { "hat": "COWBOY_HAT" } });
+        let stored = stored.as_object().unwrap();
+        // a launcher's loadout without models keeps the stored ones
+        let mut lo = json!({ "cape": 2 }).as_object().unwrap().clone();
+        keep_models(&mut lo, stored.clone());
+        assert_eq!(Value::Object(lo), json!({ "cape": 2, "models": { "hat": "COWBOY_HAT" } }));
+        // new models replace them
+        let mut lo = json!({ "models": { "face": "MASK" } }).as_object().unwrap().clone();
+        keep_models(&mut lo, stored.clone());
+        assert_eq!(Value::Object(lo), json!({ "models": { "face": "MASK" } }));
+        // an empty object takes them off, and stays to say a game has synced
+        let mut lo = json!({ "cape": 2, "models": {} }).as_object().unwrap().clone();
+        keep_models(&mut lo, stored.clone());
+        assert_eq!(Value::Object(lo), json!({ "cape": 2, "models": {} }));
     }
 
     #[test]

@@ -29,6 +29,7 @@ object DuskBridge {
     private val forget: MethodHandle? = handle("forget", Void.TYPE)
     private val dataDir: MethodHandle? = handle("dataDir", Path::class.java)
     private val bearer: MethodHandle? = handle("bearer", String::class.java, Boolean::class.javaPrimitiveType!!)
+    private val publish: MethodHandle? = handle("publish", Map::class.java, Map::class.java)
 
     private val apiBase: MethodHandle? = runCatching {
         val provider = Class.forName("dev.dusk.client.cosmetics.DuskProvider", false, DuskBridge::class.java.classLoader)
@@ -60,12 +61,22 @@ object DuskBridge {
     fun apiBase(): String? = runCatching { (apiBase?.invokeWithArguments() as String?)?.trimEnd('/') }.getOrNull()
 
     /** The session token, for calls made here rather than through DuskClient; [fresh] signs in again. Throws [DuskException]. */
-    suspend fun bearer(fresh: Boolean = false): String = withContext(Dispatchers.IO) {
+    suspend fun bearer(fresh: Boolean = false): String = invoke(bearer) { it.invokeWithArguments(fresh) as String }
+
+    /**
+     * Publishes the whole loadout through DuskClient, which also writes the launcher's copy and
+     * this game's config. Throws [DuskException].
+     */
+    suspend fun publishLoadout(loadout: JsonObject) {
+        invoke(publish) { it.invokeWithArguments(loadout.entrySet().associate { (k, v) -> k to v }) }
+    }
+
+    private suspend fun <T> invoke(handle: MethodHandle?, run: (MethodHandle) -> T): T = withContext(Dispatchers.IO) {
         if (!PrivacyConsent.allowsOnlineServices()) throw DuskException("Online features are turned off")
-        val handle = bearer ?: throw DuskException("Dusk Client isn't installed")
+        val h = handle ?: throw DuskException("Dusk Client isn't installed")
         if (!available) throw DuskException("Sign in to use Dusk's online features")
         try {
-            handle.invokeWithArguments(fresh) as String
+            run(h)
         } catch (e: IOException) {
             throw DuskException(e.message ?: "Couldn't reach Dusk", e)
         }
@@ -76,16 +87,8 @@ object DuskBridge {
     }
 
     /** One JSON call, off the calling thread. Throws [DuskException]. */
-    suspend fun call(method: String, path: String, body: JsonElement? = null): JsonElement? = withContext(Dispatchers.IO) {
-        if (!PrivacyConsent.allowsOnlineServices()) throw DuskException("Online features are turned off")
-        val handle = api ?: throw DuskException("Dusk Client isn't installed")
-        if (!available) throw DuskException("Sign in to use Dusk's online features")
-        try {
-            handle.invokeWithArguments(method, path, body) as JsonElement?
-        } catch (e: IOException) {
-            throw DuskException(e.message ?: "Couldn't reach Dusk", e)
-        }
-    }
+    suspend fun call(method: String, path: String, body: JsonElement? = null): JsonElement? =
+        invoke(api) { it.invokeWithArguments(method, path, body) as JsonElement? }
 
     suspend fun obj(method: String, path: String, body: JsonElement? = null): JsonObject =
         call(method, path, body) as? JsonObject ?: throw DuskException("Dusk sent something unexpected")

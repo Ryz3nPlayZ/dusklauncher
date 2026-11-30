@@ -354,9 +354,10 @@ pub fn load_loadout(data_dir: &Path) -> Loadout {
 fn validate_loadout(loadout: &Loadout) -> Result<(), String> {
     let is_id = |v: &Value| matches!(v.as_u64(), Some(n) if n <= u32::MAX as u64);
     for (slot, v) in loadout {
-        if slot == "settings" {
+        // `models` is what Dusk+ wears from its own rack, by key; the game and the service own it
+        if slot == "settings" || slot == "models" {
             if !v.is_object() {
-                return Err("loadout.settings must be an object".into());
+                return Err(format!("loadout.{slot} must be an object"));
             }
             continue;
         }
@@ -427,7 +428,7 @@ fn inventory_path(data_dir: &Path) -> PathBuf {
 
 /// The ids a loadout wears, whatever the slot (`cape: 7`, `accessories: [16]`).
 fn loadout_ids(loadout: &Loadout) -> impl Iterator<Item = u32> + '_ {
-    loadout.iter().filter(|(k, _)| k.as_str() != "settings").flat_map(|(_, v)| match v {
+    loadout.iter().filter(|(k, _)| k.as_str() != "settings" && k.as_str() != "models").flat_map(|(_, v)| match v {
         Value::Array(items) => items.iter().filter_map(Value::as_u64).collect::<Vec<_>>(),
         other => other.as_u64().into_iter().collect(),
     })

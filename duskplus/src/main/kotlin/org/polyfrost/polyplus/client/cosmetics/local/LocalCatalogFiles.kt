@@ -220,6 +220,59 @@ internal object LocalCatalogFiles {
         return LocalSavedEquips(bySlot, looks)
     }
 
+    private const val DUSK_CAPE = "duskclient_cape_"
+    private const val DUSK_ITEM = "duskclient_"
+
+    /**
+     * The Dusk service's loadout for what is worn: DuskClient capes and accessories by id (only
+     * those in [owned]; the service refuses the rest), everything else under `models` in the
+     * equip file's own form. Other keys of [base], such as `settings`, are kept.
+     */
+    fun toLoadout(saved: LocalSavedEquips, base: JsonObject, owned: Set<Int>): JsonObject {
+        val out = base.deepCopy()
+        out.remove("cape")
+        val accessories = JsonArray()
+        val models = JsonObject()
+        for ((slot, key) in saved.bySlot) {
+            if (':' in slot) continue // marker slots, not worn
+            val lower = key.lowercase()
+            when {
+                lower.startsWith(DUSK_CAPE) -> lower.removePrefix(DUSK_CAPE).toIntOrNull()?.takeIf { it in owned }?.let { out.addProperty("cape", it) }
+                lower.startsWith(DUSK_ITEM) -> lower.removePrefix(DUSK_ITEM).toIntOrNull()?.takeIf { it in owned }
+                    ?.let { id -> if (accessories.none { it.asInt == id }) accessories.add(id) }
+                else -> {
+                    models.addProperty(slot, key)
+                    saved.looks[key.uppercase()]?.let { models.addProperty(LOOK_PREFIX + key.uppercase(), it) }
+                }
+            }
+        }
+        if (accessories.isEmpty) out.remove("accessories") else out.add("accessories", accessories)
+        out.add("models", models)
+        return out
+    }
+
+    /**
+     * What to wear for the service's [loadout]. Marker slots in [current] are kept. A loadout with
+     * no `models` (one only the launcher has written) leaves the rack's own items as they are.
+     */
+    fun fromLoadout(loadout: JsonObject, current: LocalSavedEquips, find: (String) -> LocalCosmetic?): LocalSavedEquips {
+        val models = loadout.get("models") as? JsonObject
+        val kept = current.bySlot.filter { (slot, key) ->
+            ':' in slot || (models == null && !key.lowercase().startsWith(DUSK_ITEM))
+        }
+        var out = LocalSavedEquips(kept, current.looks)
+        models?.entrySet()?.forEach { (slot, value) ->
+            if (slot.startsWith(LOOK_PREFIX) || !value.isJsonPrimitive) return@forEach
+            val look = (models.get(LOOK_PREFIX + value.asString.uppercase()) as? com.google.gson.JsonPrimitive)?.asString
+            out = apply(out, LocalChange(slot, value.asString, look), find)
+        }
+        loadout.get("cape")?.takeIf { it.isJsonPrimitive }?.let { out = apply(out, LocalChange(null, DUSK_CAPE + it.asInt), find) }
+        (loadout.get("accessories") as? JsonArray)?.forEach { e ->
+            if (e.isJsonPrimitive) out = apply(out, LocalChange(null, DUSK_ITEM + e.asInt), find)
+        }
+        return out
+    }
+
     private fun displayName(file: Path): String? {
         if (!Files.isRegularFile(file)) return null
         return runCatching {

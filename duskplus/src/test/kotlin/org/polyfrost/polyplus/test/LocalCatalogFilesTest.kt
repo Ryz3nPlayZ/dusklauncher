@@ -1,5 +1,6 @@
 package org.polyfrost.polyplus.test
 
+import com.google.gson.JsonParser
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -129,7 +130,8 @@ class LocalCatalogFilesTest {
     // cowboy_hat and cat_tail each exclude the cape slot; red_cape and long_hair exclude nothing.
     // Lazy: JUnit fills the temporary folder in after the constructor has run.
     private val catalog: List<LocalCosmetic> by lazy {
-        listOf(Triple("hat", "cowboy_hat", "CAPE"), Triple("back", "cat_tail", "CAPE"), Triple("cape", "red_cape", ""), Triple("head", "long_hair", ""))
+        listOf(Triple("hat", "cowboy_hat", "CAPE"), Triple("back", "cat_tail", "CAPE"), Triple("cape", "red_cape", ""), Triple("head", "long_hair", ""),
+            Triple("cape", "duskclient_cape_3", ""), Triple("back", "duskclient_16", ""))
             .map { (slot, key, exclusive) ->
                 LocalCosmetic(key, slot, key, dir, emptyList(), emptyList(), LocalRules(exclusiveSlots = exclusive.split(',').filter { it.isNotEmpty() }.toSet()), 0, emptyMap())
             }
@@ -229,6 +231,36 @@ class LocalCatalogFilesTest {
         assertEquals(2f, bones.getValue("left").cubes[1].uv.faces.getValue(BedrockCubeFace.EAST).uv.x, 1e-6f, "unless it says not to")
         assertEquals(2f, bones.getValue("right").cubes.single().uv.faces.getValue(BedrockCubeFace.EAST).uv.x, 1e-6f)
     }
+
+    @Test
+    fun `the service's loadout round-trips what is worn, keeping markers, settings and unowned items out`() {
+        val saved = LocalSavedEquips(
+            mapOf("dusk:carried" to "true", "HEAD" to "LONG_HAIR", "CAPE" to "DUSKCLIENT_CAPE_3", "BACK" to "DUSKCLIENT_16"),
+            mapOf("LONG_HAIR" to "Brown"),
+        )
+        val base = JsonParser.parseString("""{"cape":9,"accessories":[1],"settings":{"glint":true}}""").asJsonObject
+
+        val loadout = LocalCatalogFiles.toLoadout(saved, base, owned = setOf(3, 16))
+        assertEquals(
+            JsonParser.parseString("""{"settings":{"glint":true},"cape":3,"accessories":[16],"models":{"HEAD":"LONG_HAIR","variant:LONG_HAIR":"Brown"}}"""),
+            loadout,
+        )
+        assertFalse(LocalCatalogFiles.toLoadout(saved, base, owned = setOf(3)).has("accessories"), "the service refuses what is not owned")
+
+        val back = LocalCatalogFiles.fromLoadout(loadout, LocalSavedEquips(mapOf("dusk:carried" to "true", "HAT" to "COWBOY_HAT")), ::find)
+        assertEquals(saved.bySlot.toSortedMap(), back.bySlot.toSortedMap(), "cowboy_hat is not in the loadout, so it comes off")
+        assertEquals(saved.looks, back.looks)
+    }
+
+    @Test
+    fun `a loadout only the launcher wrote leaves the rack's own items on`() {
+        val current = worn("head/LONG_HAIR", "cape/DUSKCLIENT_CAPE_3")
+        val loadout = JsonParser.parseString("""{"accessories":[16]}""").asJsonObject
+
+        assertEquals(mapOf("HEAD" to "LONG_HAIR", "BACK" to "DUSKCLIENT_16"), LocalCatalogFiles.fromLoadout(loadout, current, ::find).bySlot)
+    }
+
+    private fun find(key: String) = catalog.firstOrNull { it.key == key.lowercase() }
 
     private companion object {
         // a cube on a bone called head, under a root

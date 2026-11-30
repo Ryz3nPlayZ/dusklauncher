@@ -3,6 +3,8 @@ package org.polyfrost.polyplus.client.cosmetics.local
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -26,6 +28,7 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticLoadProgress
 import org.polyfrost.polyplus.client.cosmetics.CosmeticService
 import org.polyfrost.polyplus.client.bedrock.render.BedrockBoneRenderer
+import org.polyfrost.polyplus.client.dusk.DuskBridge
 import org.polyfrost.polyplus.client.emotes.Emote
 import org.polyfrost.polyplus.privacy.PrivacyConsent
 import org.polyfrost.polyplus.client.cosmetics.assets.RemoteTextures
@@ -98,6 +101,7 @@ internal object LocalCatalog {
     private val OWN_SLOTS: Set<BodySlot> = SLOTS.values.toSet() - BodySlot.Hat - BodySlot.Wings - BodySlot.Cape
 
     private val scanMutex = Mutex()
+    private val syncMutex = Mutex()
 
     @Volatile
     private var cosmetics: List<LocalCosmetic> = emptyList()
@@ -201,6 +205,7 @@ internal object LocalCatalog {
             reapply()
             // the first sync may have run before the folder was read; what the file says still has to go on
             runSuspendCatching { CosmeticService.syncLocalActive() }.onFailure { LOGGER.warn("Could not put the local catalog on", it) }
+            PolyPlusClient.SCOPE.launch { syncLoadout(pull = true) }
             // with online services off nothing else ever tells a screen the catalog is in
             if (!PrivacyConsent.allowsOnlineServices()) CosmeticLoadProgress.markLoaded()
         } catch (e: Exception) {
@@ -324,8 +329,39 @@ internal object LocalCatalog {
                 for ((slot, was) in before.bySlot) if (saved.bySlot[slot] != was) LOGGER.info("Local catalog: {} comes off ({})", was, slot)
                 for ((slot, now) in saved.bySlot) if (before.bySlot[slot] != now) LOGGER.info("Local catalog: wearing {} in {}", now, slot)
                 ClientPlatform.runOnMain { CosmeticCatalog.setLocalEquipped(equippedFrom(saved)) }
+                PolyPlusClient.SCOPE.launch { syncLoadout(pull = false) }
+                Unit
             }.onFailure { LOGGER.error("Could not change what is worn", it) }
         }
+    }
+
+    /**
+     * Keeps what is worn the same as the Dusk service's loadout, the one the launcher and every
+     * game share. A pull (at start) wears the service's loadout; a push (after a change) sends
+     * what is worn. A loadout no game has pushed yet has no `models`: the rack's items then go up.
+     * shortcut: a change whose push failed is overwritten by the next start's pull; keep a dirty mark if that bites.
+     */
+    private suspend fun syncLoadout(pull: Boolean) = syncMutex.withLock {
+        if (!DuskBridge.available || !PrivacyConsent.allowsOnlineServices()) return@withLock
+        runSuspendCatching {
+            val me = DuskBridge.obj("GET", "/v1/me")
+            val loadout = me.get("loadout") as? JsonObject ?: JsonObject()
+            val file = equipsFile()
+            if (pull) {
+                val current = withContext(Dispatchers.IO) { LocalCatalogFiles.readEquips(file) }
+                val wanted = LocalCatalogFiles.fromLoadout(loadout, current) { find(it) }
+                if (wanted != current) {
+                    withContext(Dispatchers.IO) { LocalCatalogFiles.writeEquips(file, wanted) }
+                    LOGGER.info("Local catalog: wearing the Dusk loadout")
+                    reapply()
+                    CosmeticService.syncLocalActive()
+                }
+                if (loadout.has("models")) return@runSuspendCatching
+            }
+            val owned = (me.get("owned") as? JsonArray)?.mapNotNull { e -> e.takeIf { it.isJsonPrimitive }?.asInt }.orEmpty().toSet()
+            val saved = withContext(Dispatchers.IO) { LocalCatalogFiles.readEquips(file) }
+            DuskBridge.publishLoadout(LocalCatalogFiles.toLoadout(saved, loadout, owned))
+        }.onFailure { LOGGER.warn("Could not sync the loadout with Dusk", it) }
     }
 
     /** the PNG a definition draws with, for swatches */
