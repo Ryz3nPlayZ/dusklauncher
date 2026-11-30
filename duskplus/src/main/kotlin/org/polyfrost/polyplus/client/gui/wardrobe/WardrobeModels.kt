@@ -209,8 +209,33 @@ internal fun List<OutfitInfo>.favoritesFirst(): List<OutfitInfo> = sortedByDesce
 
 internal fun List<PlayerSkinInfo>.favoriteSkinsFirst(): List<PlayerSkinInfo> = sortedByDescending { it.favorite }
 
-internal val WARDROBE_COSMETIC_TYPES: List<CosmeticType> =
-    CosmeticType.entries.filter { it != CosmeticType.Unknown && it != CosmeticType.Emote }
+/** head to toe, then what hangs off the back; the types nothing is worn in are simply skipped */
+internal val WARDROBE_COSMETIC_TYPES: List<CosmeticType> = listOf(
+    CosmeticType.Hat,
+    CosmeticType.Head,
+    CosmeticType.Ears,
+    CosmeticType.Face,
+    CosmeticType.Accessory,
+    CosmeticType.Top,
+    CosmeticType.Arms,
+    CosmeticType.Pants,
+    CosmeticType.Shoes,
+    CosmeticType.FullBody,
+    CosmeticType.Back,
+    CosmeticType.Shoulders,
+    CosmeticType.Wings,
+    CosmeticType.WornPet,
+    CosmeticType.Effect,
+    CosmeticType.CapeModel,
+    CosmeticType.Cape,
+    CosmeticType.Glasses,
+    CosmeticType.Backpack,
+    CosmeticType.Shoulder,
+    CosmeticType.Glove,
+    CosmeticType.Boots,
+    CosmeticType.Aura,
+    CosmeticType.Pet,
+)
 
 internal fun CosmeticStoreInfo.anyOwned(ownedIds: Set<Int>): Boolean = variantList.any { it.id in ownedIds }
 
@@ -222,4 +247,4 @@ internal fun List<CosmeticStoreInfo>.sortedFor(sort: WardrobeSort): List<Cosmeti
     WardrobeSort.Name -> sortedBy { it.name.lowercase() }
 }
 
-internal val BACK_VIEW_TYPES = setOf(CosmeticType.Cape, CosmeticType.Wings, CosmeticType.Backpack)
+internal val BACK_VIEW_TYPES = setOf(CosmeticType.Cape, CosmeticType.CapeModel, CosmeticType.Wings, CosmeticType.Backpack, CosmeticType.Back)

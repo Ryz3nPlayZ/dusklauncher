@@ -19,6 +19,7 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticAssetCache
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticLoadProgress
 import org.polyfrost.polyplus.client.cosmetics.CosmeticService
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticSync
 import org.polyfrost.polyplus.client.features.AdaptiveBlurDefaults
 import org.polyfrost.polyplus.client.features.AdvancedModCards
@@ -208,6 +209,7 @@ object PolyPlusClient {
 
         step("play sessions") { PlaySessions.initialize() }
 
+        step("local catalog") { LocalCatalog.start() }
         step("cosmetics prefetch") { refreshCosmetics() }
         step("commands") { PolyPlusCommands.register() }
         step("host world") { HostWorldManager.registerLanPublishHook() }
@@ -237,7 +239,14 @@ object PolyPlusClient {
 
     // Refetches cosmetics without wiping auth or caches
     fun refreshCosmetics() {
-        if (!PrivacyConsent.allowsOnlineServices()) return
+        if (!PrivacyConsent.allowsOnlineServices()) {
+            // nothing is fetched, but a local catalog still has to be put on
+            SCOPE.launch {
+                runSuspendCatching { LocalCatalog.reapply() }.onFailure { LOGGER.error("Local catalog apply failed", it) }
+                runSuspendCatching { CosmeticService.syncLocalActive() }.onFailure { LOGGER.error("Local active cosmetics sync failed", it) }
+            }
+            return
+        }
         if (!cosmeticsRefreshInProgress.compareAndSet(false, true)) {
             cosmeticsRefreshQueued.set(true)
             return
@@ -255,7 +264,10 @@ object PolyPlusClient {
 
     // Covers a command running before the join refresh finishes
     fun refreshCosmeticsIfNeeded() {
-        if (!PrivacyConsent.allowsOnlineServices()) return
+        if (!PrivacyConsent.allowsOnlineServices()) {
+            if (LocalCatalog.isReady) CosmeticLoadProgress.markLoaded()
+            return
+        }
         if (CosmeticCatalog.ownedIds().isNotEmpty() || CosmeticCatalog.allDefinitions().isNotEmpty()) {
             CosmeticLoadProgress.markLoaded()
             return
@@ -270,6 +282,8 @@ object PolyPlusClient {
         try {
             runSuspendCatching { CosmeticCatalog.refreshCatalog() }
                 .onFailure { LOGGER.error("Cosmetic catalog refresh failed", it) }
+            runSuspendCatching { LocalCatalog.reapply() }
+                .onFailure { LOGGER.error("Local catalog apply failed", it) }
             runSuspendCatching { CosmeticCatalog.refreshPlayer() }
                 .onFailure { LOGGER.error("Player cosmetics refresh failed", it) }
             //? if >= 1.21.1 {

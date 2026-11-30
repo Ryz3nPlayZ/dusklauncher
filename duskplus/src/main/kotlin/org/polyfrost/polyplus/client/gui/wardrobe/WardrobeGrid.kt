@@ -776,7 +776,7 @@ private fun LibraryIntro(note: String, action: String?, onAction: () -> Unit) {
 }
 
 @Composable
-private fun ConsentNote(text: String, onConsent: () -> Unit) {
+internal fun ConsentNote(text: String, onConsent: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     if (open) {
         ConsentStep("Dusk Client capes and cosmetics need online services.", Modifier.fillMaxWidth(), { open = false }) {

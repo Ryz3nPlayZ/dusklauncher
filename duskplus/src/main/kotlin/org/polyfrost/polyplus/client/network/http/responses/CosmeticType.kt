@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable(with = CosmeticType.Serializer::class)
 enum class CosmeticType(val serializedName: String, val displayName: String) {
-    Hat("hat", "Head"),
+    Hat("hat", "Hats"),
     Glasses("glasses", "Face"),
     Backpack("backpack", "Back"),
     Cape("cape", "Capes"),
@@ -15,6 +15,21 @@ enum class CosmeticType(val serializedName: String, val displayName: String) {
     Boots("boots", "Feet"),
     Aura("aura", "Aura"),
     Pet("pet", "Pet"),
+    // types of a local catalog
+    Head("head", "Head"),
+    Ears("ears", "Ears"),
+    Face("face", "Face"),
+    Accessory("accessory", "Accessories"),
+    Top("top", "Tops"),
+    Arms("arms", "Arms"),
+    Pants("pants", "Legs"),
+    Shoes("shoes", "Shoes"),
+    FullBody("full_body", "Full body"),
+    Back("back", "Back"),
+    Shoulders("shoulders", "Shoulders"),
+    WornPet("companion", "Pets"),
+    Effect("effect", "Effects"),
+    CapeModel("cape_model", "Cape models"),
     Emote("emote", "Emote"),
     Unknown("unknown", "Unknown");
 
@@ -38,6 +53,20 @@ enum class CosmeticType(val serializedName: String, val displayName: String) {
         Boots -> BodySlot.Boots
         Shoulder -> BodySlot.Shoulder
         Pet -> BodySlot.Pet
+        Head -> BodySlot.Head
+        Ears -> BodySlot.Ears
+        Face -> BodySlot.Face
+        Accessory -> BodySlot.Accessory
+        Top -> BodySlot.Top
+        Arms -> BodySlot.Arms
+        Pants -> BodySlot.Pants
+        Shoes -> BodySlot.Shoes
+        FullBody -> BodySlot.FullBody
+        Back -> BodySlot.Back
+        Shoulders -> BodySlot.Shoulders
+        WornPet -> BodySlot.WornPet
+        Effect -> BodySlot.Effect
+        CapeModel -> BodySlot.CapeModel
         Emote, Unknown -> null
     }
 

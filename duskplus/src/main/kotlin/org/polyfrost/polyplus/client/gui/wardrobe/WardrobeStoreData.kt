@@ -212,8 +212,12 @@ internal fun buildWardrobeEntries(
             }
             val ownedEmotes = owned(CosmeticType.Emote)
             if (ownedEmotes.isNotEmpty()) {
-                entries += WardrobeEntry.Divider("Your emotes", anchor = true)
-                ownedEmotes.mapTo(entries) { WardrobeEntry.Owned(it) }
+                // emotes that came in categories (the catalog folder) are listed under them
+                val categorised = ownedEmotes.any { it.collection != EMOTE_COLLECTION }
+                for ((category, emotes) in ownedEmotes.groupBy { it.collection }) {
+                    entries += WardrobeEntry.Divider(if (categorised) category else "Your emotes", anchor = true)
+                    emotes.mapTo(entries) { WardrobeEntry.Owned(it) }
+                }
             }
             shop(CosmeticType.Emote)
                 .groupBy { info -> info.tags.category.firstOrNull()?.replaceFirstChar { it.uppercase() } ?: "More emotes" }

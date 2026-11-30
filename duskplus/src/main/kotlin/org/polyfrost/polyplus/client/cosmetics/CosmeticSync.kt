@@ -24,6 +24,7 @@ import org.polyfrost.polyplus.client.PolyPlusBadge
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.access.PlayerCosmeticsAccess
 import org.polyfrost.polyplus.client.cosmetics.access.PlayerEmotesAccess
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.gui.MainMenuReplacement
 import org.polyfrost.polyplus.client.lobby.LobbyScene
 import org.polyfrost.polyplus.client.network.http.responses.BodySlot
@@ -113,6 +114,8 @@ object CosmeticSync {
         ClientPlayConnectionEvents.DISCONNECT.register { _, _ ->
             unsubscribeAllPlayers()
             CosmeticCatalog.reset()
+            // the local folder is all that is left to wear; put it back once the next world asks
+            PolyPlusClient.SCOPE.launch { runCatching { LocalCatalog.reapply() } }
             //? if >= 1.21.1 {
             PolyPlusBadge.clearTabCache()
             // this can run on the Netty thread, where waiting on the main thread hangs forever once Minecraft#disconnect drops the task
@@ -386,14 +389,23 @@ object CosmeticSync {
     //? if >= 1.21.1 || = 1.8.9 {
     private fun handleEmotePlay(playerUuid: String, emoteId: Int) = playEmoteWhenLoaded(UUID.fromString(playerUuid), emoteId)
 
+    // the emote each player asked for last; one asked for before it may still be loading
+    private val requestedEmotes = ConcurrentHashMap<UUID, Int>()
+
+    /** plays an emote on the local player straight away; there is no service to tell */
+    internal fun playLocalEmote(emoteId: Int) = playEmoteWhenLoaded(ClientPlatform.localPlayerUuid(), emoteId)
+
+    internal fun stopLocalEmote() = stopEmote(ClientPlatform.localPlayerUuid())
+
     private fun playEmoteWhenLoaded(uuid: UUID, emoteId: Int) {
+        requestedEmotes[uuid] = emoteId
         // keeps a trim from evicting the emote between its install and this playback
         pendingEmotes.merge(emoteId, 1, Int::plus)
         PolyPlusClient.SCOPE.launch {
             val loaded = CosmeticAssetCache.ensureEmoteLoaded(emoteId)
             ClientPlatform.runOnMain {
                 pendingEmotes.computeIfPresent(emoteId) { _, count -> (count - 1).takeIf { it > 0 } }
-                if (!loaded) return@runOnMain
+                if (!loaded || requestedEmotes[uuid] != emoteId) return@runOnMain
                 val emote = CosmeticAssetCache.getEmote(emoteId) ?: return@runOnMain
                 val player = findPlayer(uuid) ?: return@runOnMain
                 (player as PlayerEmotesAccess).`polyplus$emoteController`().play(emote)
@@ -401,8 +413,10 @@ object CosmeticSync {
         }
     }
 
-    private fun handleEmoteStop(playerUuid: String) {
-        val uuid = UUID.fromString(playerUuid)
+    private fun handleEmoteStop(playerUuid: String) = stopEmote(UUID.fromString(playerUuid))
+
+    private fun stopEmote(uuid: UUID) {
+        requestedEmotes.remove(uuid)
         ClientPlatform.runOnMain {
             val player = findPlayer(uuid) ?: return@runOnMain
             (player as PlayerEmotesAccess).`polyplus$emoteController`().stop()
@@ -449,6 +463,21 @@ object CosmeticSync {
         BodySlot.Boots,
         BodySlot.Shoulder,
         BodySlot.Pet,
+        // drawn like any other attached cosmetic
+        BodySlot.Head,
+        BodySlot.Ears,
+        BodySlot.Face,
+        BodySlot.Accessory,
+        BodySlot.Top,
+        BodySlot.Arms,
+        BodySlot.Pants,
+        BodySlot.Shoes,
+        BodySlot.FullBody,
+        BodySlot.Back,
+        BodySlot.Shoulders,
+        BodySlot.WornPet,
+        BodySlot.Effect,
+        BodySlot.CapeModel,
     )
 
     // loads run in the background, one per cosmetic at a time, and the next reconcile applies whatever has loaded

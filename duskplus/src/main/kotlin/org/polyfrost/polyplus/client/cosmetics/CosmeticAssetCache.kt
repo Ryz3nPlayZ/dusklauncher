@@ -28,6 +28,7 @@ import org.polyfrost.polyplus.client.cosmetics.assets.OutOfDiskSpaceException
 import org.polyfrost.polyplus.client.cosmetics.assets.RejectedArchiveException
 import org.polyfrost.polyplus.client.cosmetics.assets.RemoteTextures
 import org.polyfrost.polyplus.client.cosmetics.assets.detectVerticalTextureFrameCount
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.cosmetics.outfits.SkinLibrary
 import org.polyfrost.polyplus.client.network.http.readLimited
 import org.polyfrost.polyplus.client.utils.ClientPlatform
@@ -121,6 +122,7 @@ object CosmeticAssetCache {
         emotesById.clear()
         attachedById.clear()
         petsById.clear()
+        unloadableLocal.clear()
         RemoteTextures.releaseAll()
         SkinLibrary.onTexturesReleased()
         MojangCapeService.onTexturesReleased()
@@ -261,6 +263,13 @@ object CosmeticAssetCache {
     }
 
     private suspend fun ensureLoaded(definition: CosmeticDefinition): Boolean {
+        if (LocalCatalog.isLocal(definition.id)) {
+            if (definition.type == CosmeticType.Cape) return ensureLocalCapeLoaded(definition)
+            //? if >= 1.21.1 || = 1.8.9 {
+            if (definition.type == CosmeticType.Emote) return ensureLocalEmoteLoaded(definition)
+            //?}
+            return ensureLocalLoaded(definition)
+        }
         return withContext(Dispatchers.IO) {
             runSuspendCatching {
                 if (isLoaded(definition) && hashManager.isCurrent(definition.cacheKey(), definition.hash)) {
@@ -277,6 +286,95 @@ object CosmeticAssetCache {
             }
         }
     }
+
+    // a local cosmetic is read from its folder each time it is needed; nothing is downloaded or cached on disk
+    private val unloadableLocal: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
+    // moves on each rescan of the folder, so a load that started before it is not installed after it
+    @Volatile
+    private var localGeneration = 0
+
+    // main thread only. After a rescan an id may name another item (ids follow file order), so every
+    // loaded local item is dropped and read again from its folder when next needed, and one that
+    // failed before gets another try. A reload registers its texture under the same id, which
+    // replaces the old one, so textures are released only for ids the folder no longer has.
+    fun forgetLocal(stillListed: (Int) -> Boolean) {
+        localGeneration++
+        unloadableLocal.clear()
+        capes.keys.removeIf { LocalCatalog.isLocal(it) && !stillListed(it) }
+        //? if >= 1.21.1 || = 1.8.9 {
+        var dropped = false
+        for ((id, attached) in attachedById) {
+            if (!LocalCatalog.isLocal(id)) continue
+            attachedById.remove(id)
+            if (!stillListed(id)) RemoteTextures.release(attached.texture)
+            dropped = true
+        }
+        for (id in emotesById.keys) {
+            if (LocalCatalog.isLocal(id) && emotesById.remove(id) != null) dropped = true
+        }
+        if (dropped) installs++
+        //?}
+    }
+
+    // a bundled cape: its folder was written when the catalog was read, so this only decodes it
+    private suspend fun ensureLocalCapeLoaded(definition: CosmeticDefinition): Boolean {
+        val id = definition.id
+        if (capes.containsKey(id)) return true
+        val dir = LocalCatalog.capeDir(id) ?: return false
+        if (!unloadableLocal.add(id)) return false
+        val loaded = withContext(Dispatchers.IO) {
+            runCatching { loadCape(id, dir) }.getOrElse {
+                LOGGER.error("Failed to load local cape {}", id, it)
+                false
+            }
+        }
+        if (loaded) unloadableLocal.remove(id)
+        return loaded
+    }
+
+    private suspend fun ensureLocalLoaded(definition: CosmeticDefinition): Boolean {
+        val id = definition.id
+        if (attachedById.containsKey(id)) return true
+        if (!unloadableLocal.add(id)) return false
+        val localStamp = localGeneration
+        val attached = withContext(Dispatchers.IO) {
+            runCatching { LocalCatalog.load(id) }.getOrElse {
+                LOGGER.error("Failed to load local cosmetic {}", id, it)
+                null
+            }
+        } ?: return false
+        val stamp = generation
+        ClientPlatform.runOnMain {
+            if (stamp != generation || localStamp != localGeneration) return@runOnMain
+            attachedById[id] = attached
+            installs++
+            unloadableLocal.remove(id)
+        }
+        return true
+    }
+
+    //? if >= 1.21.1 || = 1.8.9 {
+    private suspend fun ensureLocalEmoteLoaded(definition: CosmeticDefinition): Boolean {
+        val id = definition.id
+        if (emotesById.containsKey(id)) return true
+        if (!unloadableLocal.add(id)) return false
+        val localStamp = localGeneration
+        val emote = withContext(Dispatchers.IO) {
+            runCatching { LocalCatalog.loadEmote(id) }.getOrElse {
+                LOGGER.error("Failed to load local emote {}", id, it)
+                null
+            }
+        } ?: return false
+        val stamp = generation
+        ClientPlatform.runOnMain {
+            if (stamp != generation || localStamp != localGeneration) return@runOnMain
+            emotesById[id] = emote
+            unloadableLocal.remove(id)
+        }
+        return true
+    }
+    //?}
 
     private suspend fun materializeCosmeticLocked(definition: CosmeticDefinition) {
         val url = definition.url
@@ -336,7 +434,21 @@ object CosmeticAssetCache {
         CosmeticType.Boots,
         CosmeticType.Shoulder,
         CosmeticType.Pet,
-        CosmeticType.Unknown -> MODEL_LIMITS
+        CosmeticType.Unknown,
+        CosmeticType.Head,
+        CosmeticType.Ears,
+        CosmeticType.Face,
+        CosmeticType.Accessory,
+        CosmeticType.Top,
+        CosmeticType.Arms,
+        CosmeticType.Pants,
+        CosmeticType.Shoes,
+        CosmeticType.FullBody,
+        CosmeticType.Back,
+        CosmeticType.Shoulders,
+        CosmeticType.WornPet,
+        CosmeticType.Effect,
+        CosmeticType.CapeModel -> MODEL_LIMITS
         CosmeticType.Emote -> EMOTE_LIMITS
     }
 
@@ -356,7 +468,21 @@ object CosmeticAssetCache {
             CosmeticType.Hat,
             CosmeticType.Aura,
             CosmeticType.Boots,
-            CosmeticType.Shoulder ->
+            CosmeticType.Shoulder,
+            CosmeticType.Head,
+            CosmeticType.Ears,
+            CosmeticType.Face,
+            CosmeticType.Accessory,
+            CosmeticType.Top,
+            CosmeticType.Arms,
+            CosmeticType.Pants,
+            CosmeticType.Shoes,
+            CosmeticType.FullBody,
+            CosmeticType.Back,
+            CosmeticType.Shoulders,
+            CosmeticType.WornPet,
+            CosmeticType.Effect,
+            CosmeticType.CapeModel ->
                 //? if >= 1.21.1 || = 1.8.9 {
                 loadAttachedCosmetic(definition.id, cosmeticDir, definition.preferredSlot() ?: return)
                 //?} else {
@@ -519,6 +645,7 @@ object CosmeticAssetCache {
         }
 
     fun primaryTextureFile(id: Int): File? {
+        LocalCatalog.textureFile(id)?.let { return it }
         val definition = CosmeticCatalog.getCosmeticDefinition(id) ?: return null
         val dir = baseDir.resolve(definition.cacheKey())
         if (!dir.isDirectory) return null

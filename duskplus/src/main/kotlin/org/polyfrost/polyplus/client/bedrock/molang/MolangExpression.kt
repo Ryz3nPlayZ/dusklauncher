@@ -20,9 +20,14 @@ sealed interface MolangExpr {
     }
 
     data class Ternary(val condition: MolangExpr, val whenTrue: MolangExpr, val whenFalse: MolangExpr) : MolangExpr
+
+    /** `{ v.a = 1; return v.a + 1; }`: its statements run in order; the block is worth the first `return`, else its last statement */
+    data class Block(val statements: List<MolangStatement>) : MolangExpr
 }
 
 data class MolangStatement(
     val target: MolangExpr.Member?,
     val expression: MolangExpr,
+    /** `return x;`: nothing after it in the same block runs */
+    val returns: Boolean = false,
 )

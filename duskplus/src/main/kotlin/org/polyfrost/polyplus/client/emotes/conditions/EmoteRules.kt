@@ -7,6 +7,8 @@ data class EmoteRules(
     val allowFalling: Boolean = true,
     val allowElytraFlying: Boolean = false,
     val allowSwimming: Boolean = false,
+    /** swinging an arm, to attack or use, does not end it */
+    val allowSwinging: Boolean = false,
     val allowVanillaPose: Boolean = false,
 ) {
     companion object {

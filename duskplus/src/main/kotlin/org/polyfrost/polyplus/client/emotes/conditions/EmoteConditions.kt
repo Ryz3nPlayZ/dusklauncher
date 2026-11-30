@@ -14,15 +14,18 @@ object EmoteConditions {
     //? if > 1.8.9 {
     @JvmStatic
     fun allows(player: AbstractClientPlayer, rules: EmoteRules): Boolean {
+        val swinging = !rules.allowSwinging && (
+            //? if >= 26.3 {
+            player.isSwinging
+                || player.getSwingAnimation(1.0f) > 0f
+            //?} else {
+            /*player.swinging
+                || player.getAttackAnim(1.0f) > 0f
+            *///?}
+            )
         if (player.isSleeping
             || player.isBlocking
-            //? if >= 26.3 {
-            || player.isSwinging
-            || player.getSwingAnimation(1.0f) > 0f
-            //?} else {
-            /*|| player.swinging
-            || player.getAttackAnim(1.0f) > 0f
-            *///?}
+            || swinging
         ) {
             return false
         }

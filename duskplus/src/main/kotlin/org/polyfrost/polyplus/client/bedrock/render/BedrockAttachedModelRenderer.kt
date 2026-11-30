@@ -37,6 +37,8 @@ object BedrockAttachedModelRenderer {
         val scale: Float = 1f,
         val textureVScale: Float = 1f,
         val textureVOffset: Float = 0f,
+        // bones left out of this draw, with everything under them (a hood under a hat)
+        val hiddenBones: Set<String> = emptySet(),
     )
 
     private fun prepare(draw: DrawCall) {
@@ -87,6 +89,7 @@ object BedrockAttachedModelRenderer {
                         draw.color,
                         draw.textureVScale,
                         draw.textureVOffset,
+                        draw.hiddenBones,
                     )
                 }
 
@@ -125,6 +128,7 @@ object BedrockAttachedModelRenderer {
                     draw.color,
                     draw.textureVScale,
                     draw.textureVOffset,
+                    draw.hiddenBones,
                 )
                 poseStack.popPose()
             }
@@ -158,6 +162,7 @@ object BedrockAttachedModelRenderer {
                         draw.color,
                         draw.textureVScale,
                         draw.textureVOffset,
+                        draw.hiddenBones,
                     )
                     poseStack.popPose()
                 }

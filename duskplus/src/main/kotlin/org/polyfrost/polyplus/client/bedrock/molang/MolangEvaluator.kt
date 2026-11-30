@@ -14,8 +14,8 @@ object MolangEvaluator {
     fun execute(statements: List<MolangStatement>, context: MolangContext) {
         for (statement in statements) {
             val value = eval(statement.expression, context).toFloat()
-            val target = statement.target ?: continue
-            writeMember(target, value, context)
+            statement.target?.let { writeMember(it, value, context) }
+            if (statement.returns) return
         }
     }
 
@@ -35,6 +35,15 @@ object MolangEvaluator {
                 } else {
                     eval(expression.whenFalse, context)
                 }
+            }
+            is MolangExpr.Block -> {
+                var value = 0.0
+                for (statement in expression.statements) {
+                    value = eval(statement.expression, context)
+                    statement.target?.let { writeMember(it, value.toFloat(), context) }
+                    if (statement.returns) return value
+                }
+                value
             }
         }
     }
@@ -92,10 +101,28 @@ object MolangEvaluator {
                 val divisor = args.getOrElse(1) { 1.0 }
                 if (divisor == 0.0) 0.0 else value % divisor
             }
+            "random" -> {
+                val low = args.getOrElse(0) { 0.0 }
+                val high = args.getOrElse(1) { 1.0 }
+                low + RANDOM.nextDouble() * (high - low)
+            }
+            "random_integer" -> {
+                val low = args.getOrElse(0) { 0.0 }
+                val high = args.getOrElse(1) { 1.0 }
+                Math.floor(low + RANDOM.nextDouble() * (high - low))
+            }
+            "round" -> Math.round(args.getOrElse(0) { 0.0 }).toDouble()
+            "trunc" -> if (args.getOrElse(0) { 0.0 } < 0.0) ceil(args.getOrElse(0) { 0.0 }) else floor(args.getOrElse(0) { 0.0 })
+            "asin" -> Math.toDegrees(kotlin.math.asin(args.getOrElse(0) { 0.0 }.coerceIn(-1.0, 1.0)))
+            "acos" -> Math.toDegrees(kotlin.math.acos(args.getOrElse(0) { 0.0 }.coerceIn(-1.0, 1.0)))
+            "atan" -> Math.toDegrees(kotlin.math.atan(args.getOrElse(0) { 0.0 }))
+            "atan2" -> Math.toDegrees(kotlin.math.atan2(args.getOrElse(0) { 0.0 }, args.getOrElse(1) { 0.0 }))
             else -> 0.0
         }
 
     }
+
+    private val RANDOM = kotlin.random.Random.Default
 
     private fun readMember(member: MolangExpr.Member, context: MolangContext): Double {
         val root = normalizeRoot(member.root)

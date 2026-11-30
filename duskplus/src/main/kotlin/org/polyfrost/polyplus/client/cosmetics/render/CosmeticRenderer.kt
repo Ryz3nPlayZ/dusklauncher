@@ -111,15 +111,23 @@ object CosmeticRenderer {
         particleColor: Int?,
         chestplateEquipped: Boolean,
         hiddenSlots: Set<BodySlot>,
-    ): List<BedrockAttachedModelRenderer.DrawCall> =
-        equipment.equipped().filter { it.cosmetic.slot !in hiddenSlots && RemoteTextures.isRegistered(it.cosmetic.texture) }.map { entry ->
+    ): List<BedrockAttachedModelRenderer.DrawCall> {
+        val worn = equipment.equipped().toList()
+        return worn.filter { it.cosmetic.slot !in hiddenSlots && RemoteTextures.isRegistered(it.cosmetic.texture) }.map { entry ->
+            // another worn cosmetic's rules may hide bones of this one: a hat hides a suit's hood
+            val key = entry.cosmetic.localKey
+            val hiddenBones = if (key == null) {
+                emptySet()
+            } else {
+                worn.filter { it !== entry }.flatMapTo(HashSet()) { it.cosmetic.hidesBonesOf[key].orEmpty() }
+            }
             val tinted = entry.cosmetic.slot == BodySlot.Aura && particleColor != null
             val color = if (tinted) particleColor!! else -1
             val translucent = tinted && (color ushr 24) != 0xFF
             val backOffset = if (chestplateEquipped && entry.cosmetic.slot == BodySlot.Backpack) CHESTPLATE_BACK_OFFSET else 0f
             val frameCount = entry.cosmetic.textureFrameCount
             val textureFrame = if (frameCount > 1) {
-                val step = (BedrockAnimationPlayback.elapsedTicksSince(entry.startTimeMs) / TICKS_PER_TEXTURE_FRAME).toInt()
+                val step = (BedrockAnimationPlayback.elapsedTicksSince(entry.startTimeMs) / entry.cosmetic.frameTicks).toInt()
                 Math.floorMod(step, frameCount)
             } else {
                 0
@@ -135,6 +143,8 @@ object CosmeticRenderer {
                 scale = entry.cosmetic.scale,
                 textureVScale = 1f / frameCount,
                 textureVOffset = textureFrame.toFloat() / frameCount,
+                hiddenBones = hiddenBones,
             )
         }
+    }
 }

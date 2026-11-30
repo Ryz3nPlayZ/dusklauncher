@@ -224,7 +224,7 @@ internal fun BoxScope.ResetRotationButton(rotation: PreviewRotation?, onReset: (
 }
 
 @Composable
-private fun PreviewPill(
+internal fun PreviewPill(
     auraColor: Int?,
     onPreviewAuraColor: (Int) -> Unit,
     onSelectAuraColor: (Int?) -> Unit,

@@ -28,6 +28,7 @@ import java.lang.invoke.MethodHandles
 import java.lang.invoke.MethodType
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
+import org.polyfrost.polyplus.client.network.http.responses.CosmeticDefinition
 
 //? if >= 1.21.8
 import org.polyfrost.polyplus.mixin.client.access.LightingInvoker
@@ -85,6 +86,7 @@ import java.util.UUID
 import com.mojang.blaze3d.ProjectionType
 import org.polyfrost.polyplus.client.cosmetics.access.AvatarEmoteRenderAccess
 import org.polyfrost.polyplus.client.emotes.playback.EmoteController
+import org.polyfrost.polyplus.client.emotes.Emote
 //?}
 
 //? if < 1.21.8 || >= 26.1 {
@@ -219,6 +221,56 @@ object PlayerPreviewRenderer {
     private const val PREVIEW_DEPTH = 450f
 
     private fun previewTicks(): Float = ((System.nanoTime() - clockStart) / NANOS_PER_TICK).toFloat()
+
+    //? if >= 1.21.8 {
+    // the preview player's emote: one controller for as long as the game runs, so its clock
+    // survives the preview's render state being built again every frame. (Older previews stay still.)
+    private val previewEmoteController = EmoteController()
+
+    // the emote asked for last; a request made while an earlier one is still loading supersedes it
+    @Volatile
+    private var previewEmoteRequest: Int? = null
+    private var previewEmote: Emote? = null
+    private var previewEmoteStartedMs = 0L
+
+    // Plays an emote on the preview player until another one or none is asked for.
+    // It is loaded in the background, so what is remembered is the request, not the emote.
+    fun previewEmote(definition: CosmeticDefinition?) {
+        val id = definition?.id
+        previewEmoteRequest = id
+        if (id == null) stopPreviewEmote()
+        PolyPlusClient.SCOPE.launch {
+            val loaded = id != null && CosmeticAssetCache.ensureEmoteLoaded(id)
+            ClientPlatform.runOnMain {
+                if (id == null || id != previewEmoteRequest) return@runOnMain
+                val emote = if (loaded) CosmeticAssetCache.getEmote(id) else null
+                // one that fails to load must not leave the previous emote playing as if it were this one
+                if (emote != null) playPreviewEmote(emote) else stopPreviewEmote()
+            }
+        }
+    }
+
+    private fun playPreviewEmote(emote: Emote) {
+        previewEmote = emote
+        previewEmoteStartedMs = System.currentTimeMillis()
+        previewEmoteController.play(emote)
+    }
+
+    private fun stopPreviewEmote() {
+        previewEmote = null
+        previewEmoteController.stop()
+    }
+
+    // an emote that ends by itself starts again in a preview after the time its settings give
+    private fun settlePreviewEmote() {
+        val emote = previewEmote ?: return
+        val resetSeconds = emote.previewResetSeconds ?: return
+        if (previewEmoteController.isActive) return
+        if (System.currentTimeMillis() - previewEmoteStartedMs >= (resetSeconds * 1000f).toLong()) playPreviewEmote(emote)
+    }
+    //?} else {
+    /*fun previewEmote(definition: CosmeticDefinition?) {}
+    *///?}
     private val tintByEntityId = ConcurrentHashMap<Int, PreviewTint>()
 
     @JvmStatic
@@ -874,7 +926,7 @@ object PlayerPreviewRenderer {
     //? if >= 1.21.10 {
     private fun directState(skin: PlayerSkin): AvatarRenderState = AvatarRenderState().apply {
         (this as? AvatarEmoteRenderAccess)
-            ?.`polyplus$bindEmoteController`(EmoteController())
+            ?.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
         applyModCompat(this)
         this.skin = skin
         mainArm = HumanoidArm.RIGHT
@@ -895,7 +947,7 @@ object PlayerPreviewRenderer {
     //?} else {
     /*private fun directState(skin: PlayerSkin): AvatarRenderState = AvatarRenderState().apply {
         (this as? AvatarEmoteRenderAccess)
-            ?.`polyplus$bindEmoteController`(EmoteController())
+            ?.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
         applyModCompat(this)
         this.skin = skin
         showHat = true
@@ -1247,8 +1299,13 @@ object PlayerPreviewRenderer {
     }
 
     private fun legacyState(skin: PlayerSkin, yawDeg: Float): PlayerRenderState = PlayerRenderState().apply {
-        (this as? AvatarEmoteRenderAccess)
-            ?.`polyplus$bindEmoteController`(EmoteController())
+        (this as? AvatarEmoteRenderAccess)?.let {
+            //? if >= 1.21.8 {
+            it.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
+            //?} else {
+            /*it.`polyplus$bindEmoteController`(EmoteController())
+            *///?}
+        }
         applyModCompat(this)
         this.skin = skin
         showHat = true
@@ -1489,6 +1546,7 @@ import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.render.CosmeticRenderer
 import org.polyfrost.polyplus.client.network.http.responses.BodySlot
+import org.polyfrost.polyplus.client.network.http.responses.CosmeticDefinition
 import org.polyfrost.polyplus.client.render.PlayerRenderContext
 import org.polyfrost.polyplus.client.render.PoseStack
 import org.polyfrost.polyplus.client.utils.ClientPlatform
@@ -1507,6 +1565,9 @@ object PlayerPreviewRenderer {
     private const val MAX_DIM = 512
     private const val MODEL_SCALE = 0.0625f
     private const val PLAYER_BB_HEIGHT = 1.8f
+
+    /** the preview player of this version does not play emotes */
+    fun previewEmote(definition: CosmeticDefinition?) = Unit
     internal const val EDGE_FADE_FRACTION = 0.18f
     private const val GRID = 16
     private const val FULL_BRIGHT = 0xF000F0

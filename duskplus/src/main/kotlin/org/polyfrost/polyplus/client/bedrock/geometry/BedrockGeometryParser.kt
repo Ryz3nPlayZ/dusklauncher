@@ -89,13 +89,15 @@ object BedrockGeometryParser {
     }
 
     private fun parseBone(obj: JsonObject): BedrockBone {
+        val mirror = obj.has("mirror") && obj.get("mirror").asBoolean
         return BedrockBone(
             name = obj.optionalString("name"),
             pivot = obj.optionalArray("pivot").toVec3(),
             parent = obj.optionalString("parent", NO_PARENT),
             rotation = obj.optionalArray("rotation").toVec3(),
-            cubes = obj.getAsJsonArray("cubes")?.map { parseCube(it.asJsonObject) } ?: emptyList(),
+            cubes = obj.getAsJsonArray("cubes")?.map { parseCube(it.asJsonObject, mirror) } ?: emptyList(),
             lightLevel = parseGlowLevel(obj.optionalString("name")),
+            mirror = mirror,
         )
     }
 
@@ -106,7 +108,7 @@ object BedrockGeometryParser {
         return if (digits.isEmpty()) MAX_LIGHT else digits.toInt().coerceIn(0, MAX_LIGHT)
     }
 
-    private fun parseCube(obj: JsonObject): BedrockCube {
+    private fun parseCube(obj: JsonObject, boneMirror: Boolean): BedrockCube {
         return BedrockCube(
             origin = obj.optionalArray("origin").toVec3(),
             size = obj.optionalArray("size").toVec3(Vector3f(1f, 1f, 1f)),
@@ -114,7 +116,8 @@ object BedrockGeometryParser {
             inflate = obj.optionalFloat("inflate", 0f),
             pivot = if (obj.has("pivot")) obj.getAsJsonArray("pivot").toVec3() else null,
             rotation = obj.optionalArray("rotation").toVec3(),
-            mirror = obj.has("mirror") && obj.get("mirror").asBoolean,
+            // a cube without a say of its own takes the bone's
+            mirror = if (obj.has("mirror")) obj.get("mirror").asBoolean else boneMirror,
         )
     }
 

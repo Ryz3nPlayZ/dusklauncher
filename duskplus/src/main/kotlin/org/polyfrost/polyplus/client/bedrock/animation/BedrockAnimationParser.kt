@@ -238,13 +238,19 @@ object BedrockAnimationParser {
     }
 
     private fun readVector(element: JsonElement, default: Vector3f, isRotation: Boolean): MolangVector3 {
-        return when (element) {
-            is JsonPrimitive -> {
+        return when {
+            // one number, or a one-element array, sets every axis: the same as [n, n, n]
+            element is JsonPrimitive -> {
                 val scalar = readComponentExpression(element)
-                MolangVector3(scalar, Number(0.0), Number(0.0), isRotation)
+                MolangVector3(scalar, scalar, scalar, isRotation)
             }
 
-            is JsonArray -> {
+            element is JsonArray && element.size() == 1 -> {
+                val scalar = readComponentExpression(element, 0)
+                MolangVector3(scalar, scalar, scalar, isRotation)
+            }
+
+            element is JsonArray -> {
                 MolangVector3(
                     x = readComponentExpression(element, 0),
                     y = readComponentExpression(element, 1),

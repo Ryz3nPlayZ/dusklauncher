@@ -133,7 +133,11 @@ object PolyPlusCosmeticsConfig : Config(
         BodySlot.Backpack -> backsVisibility
         BodySlot.Shoulder -> shouldersVisibility
         BodySlot.Aura -> aurasVisibility
-        BodySlot.Glasses, BodySlot.Pet, BodySlot.Unknown -> CosmeticVisibility.EVERYONE
+        // a local cosmetic is this player's own, so there is nobody to hide it from
+        BodySlot.Glasses, BodySlot.Pet, BodySlot.Unknown,
+        BodySlot.Head, BodySlot.Ears, BodySlot.Face, BodySlot.Accessory, BodySlot.Top, BodySlot.Arms,
+        BodySlot.Pants, BodySlot.Shoes, BodySlot.FullBody, BodySlot.Back, BodySlot.Shoulders,
+        BodySlot.WornPet, BodySlot.Effect, BodySlot.CapeModel -> CosmeticVisibility.EVERYONE
     }
 
     private fun isSelf(owner: UUID): Boolean =

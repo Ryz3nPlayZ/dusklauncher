@@ -31,6 +31,7 @@ internal object EmoteRulesParser {
             allowFalling = rules.readBoolean("allow_falling", "allowFalling") ?: defaults.allowFalling,
             allowElytraFlying = rules.readBoolean("allow_elytra_flying", "allowElytraFlying") ?: defaults.allowElytraFlying,
             allowSwimming = rules.readBoolean("allow_swimming", "allowSwimming") ?: defaults.allowSwimming,
+            allowSwinging = rules.readBoolean("allow_swinging", "allowSwinging") ?: defaults.allowSwinging,
             allowVanillaPose = rules.readBoolean("allow_vanilla_pose", "allowVanillaPose") ?: defaults.allowVanillaPose,
         )
     }

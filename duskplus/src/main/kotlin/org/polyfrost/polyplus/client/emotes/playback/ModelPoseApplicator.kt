@@ -64,11 +64,10 @@ object ModelPoseApplicator {
         part.yRot += (transform.rotation.y - part.yRot) * weight
         part.zRot += (transform.rotation.z - part.zRot) * weight
 
-        val targetScale = transform.scale.x
-        if (targetScale != 1f || transform.scale.y != 1f || transform.scale.z != 1f) {
-            part.xScale += (targetScale - part.xScale) * weight
-            part.yScale += (targetScale - part.yScale) * weight
-            part.zScale += (targetScale - part.zScale) * weight
+        if (transform.scale.x != 1f || transform.scale.y != 1f || transform.scale.z != 1f) {
+            part.xScale += (transform.scale.x - part.xScale) * weight
+            part.yScale += (transform.scale.y - part.yScale) * weight
+            part.zScale += (transform.scale.z - part.zScale) * weight
         }
     }
 
@@ -86,10 +85,9 @@ object ModelPoseApplicator {
         part.zRot += transform.rotation.z * weight
 
         if (transform.scale.x != 1f || transform.scale.y != 1f || transform.scale.z != 1f) {
-            val scaleBlend = 1f + (transform.scale.x - 1f) * weight
-            part.xScale *= scaleBlend
-            part.yScale *= scaleBlend
-            part.zScale *= scaleBlend
+            part.xScale *= 1f + (transform.scale.x - 1f) * weight
+            part.yScale *= 1f + (transform.scale.y - 1f) * weight
+            part.zScale *= 1f + (transform.scale.z - 1f) * weight
         }
     }
 

@@ -104,6 +104,32 @@ object CosmeticCatalog {
 
     suspend fun setEquipped(partial: PartialEquippedCosmetics): Result<Unit> = Result.success(Unit)
 
+    /** Adds cosmetics read from a local folder: owned outright, in their variant groups. Call again after [reset]. */
+    fun registerLocal(definitions: Collection<CosmeticDefinition>) {
+        for (definition in definitions) {
+            cosmeticDefinitions[definition.id] = definition
+            groupMeta.getOrPut(definition.groupId) {
+                GroupMeta(definition.groupId, definition.type, definition.groupName, definition.allowedSlots, emptyList())
+            }
+        }
+        for ((groupId, members) in definitions.groupBy { it.groupId }) {
+            val meta = groupMeta.getValue(groupId)
+            groupMeta[groupId] = meta.copy(variantIds = (meta.variantIds + members.map { it.id }).distinct())
+        }
+        ownedCosmeticIds = (ownedCosmeticIds + definitions.map { it.id }).toSet()
+    }
+
+    /** Adds emotes read from a local folder: owned outright, each its own entry. Call again after [reset]. */
+    fun registerLocalEmotes(definitions: Collection<CosmeticDefinition>) {
+        for (definition in definitions) emoteDefinitions[definition.id] = definition
+        ownedEmoteIds = (ownedEmoteIds + definitions.map { it.id }).toSet()
+    }
+
+    /** what the local player wears, when it comes from a file rather than a service */
+    fun setLocalEquipped(equipped: EquippedCosmetics) {
+        localEquipped = equipped
+    }
+
     fun applyRemoteActive(uuid: UUID, cosmeticIds: List<Int>) {
         val map = mutableMapOf<BodySlot, Int>()
         for (id in cosmeticIds) {

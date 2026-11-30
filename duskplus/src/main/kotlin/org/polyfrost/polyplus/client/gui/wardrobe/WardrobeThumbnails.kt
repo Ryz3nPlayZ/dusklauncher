@@ -82,21 +82,25 @@ private fun needsLivePreview(type: CosmeticType, source: PlayerPreviewSource): B
     return override.equipment.equipped().any { it.cosmetic.animation != null || it.cosmetic.textureFrameCount > 1 }
 }
 
-private data class PreviewFraming(val yawDeg: Float, val modelScale: Float, val verticalAnchor: Float)
+internal data class PreviewFraming(val yawDeg: Float, val modelScale: Float, val verticalAnchor: Float)
 
 internal const val FRONT_YAW_DEG = 180f + 22.9f
 internal const val BACK_YAW_DEG = 22.9f
 internal const val STORE_PREVIEW_FADE_FRACTION = 0.22f
 
-private fun cosmeticPreviewFraming(type: CosmeticType): PreviewFraming = when (type) {
+internal fun cosmeticPreviewFraming(type: CosmeticType): PreviewFraming = when (type) {
     CosmeticType.Hat, CosmeticType.Glasses -> PreviewFraming(FRONT_YAW_DEG, 1.0f, 1.5f)
-    CosmeticType.Boots -> PreviewFraming(FRONT_YAW_DEG, 0.85f, 0.26f)
-    CosmeticType.Shoulder -> PreviewFraming(FRONT_YAW_DEG, 0.58f, 0.62f)
+    CosmeticType.Head, CosmeticType.Ears -> PreviewFraming(FRONT_YAW_DEG, 1.1f, 1.5f)
+    CosmeticType.Face, CosmeticType.Accessory -> PreviewFraming(FRONT_YAW_DEG, 0.8f, 1.0f)
+    CosmeticType.Boots, CosmeticType.Shoes -> PreviewFraming(FRONT_YAW_DEG, 0.85f, 0.26f)
+    CosmeticType.Shoulder, CosmeticType.Shoulders -> PreviewFraming(FRONT_YAW_DEG, 0.58f, 0.62f)
     CosmeticType.Wings -> PreviewFraming(BACK_YAW_DEG, 0.5f, 0.5f)
-    CosmeticType.Backpack -> PreviewFraming(BACK_YAW_DEG, 0.55f, 0.55f)
+    CosmeticType.Backpack, CosmeticType.Back -> PreviewFraming(BACK_YAW_DEG, 0.55f, 0.55f)
     CosmeticType.Cape -> PreviewFraming(BACK_YAW_DEG, 0.68f, 0.5f)
+    CosmeticType.CapeModel -> PreviewFraming(BACK_YAW_DEG, 0.68f, 0.5f)
     CosmeticType.Aura -> PreviewFraming(FRONT_YAW_DEG, 0.5f, 0.5f)
-    CosmeticType.Glove -> PreviewFraming(FRONT_YAW_DEG, 0.7f, 0.42f)
+    CosmeticType.Glove, CosmeticType.Arms -> PreviewFraming(FRONT_YAW_DEG, 0.7f, 0.42f)
+    CosmeticType.Top, CosmeticType.Pants -> PreviewFraming(FRONT_YAW_DEG, 0.5f, 0.52f)
     else -> PreviewFraming(FRONT_YAW_DEG, 0.42f, 0.52f)
 }
 

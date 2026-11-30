@@ -11,7 +11,7 @@ fun BedrockGeometry.renderableBoneNames(): Set<String> {
 
     fun hasRenderableContent(name: String): Boolean = memo.getOrPut(name) {
         val bone = bones[name] ?: return false
-        bone.cubes.isNotEmpty() || (children[name] ?: emptyList()).any(::hasRenderableContent)
+        bone.cubes.isNotEmpty() || bone.baked.isNotEmpty() || (children[name] ?: emptyList()).any(::hasRenderableContent)
     }
 
     return bones.keys.filterTo(mutableSetOf()) { hasRenderableContent(it) }

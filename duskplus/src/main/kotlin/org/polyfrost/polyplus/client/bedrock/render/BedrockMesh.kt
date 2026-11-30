@@ -46,10 +46,12 @@ class BedrockMesh private constructor(
         val EMPTY: BedrockMesh = BedrockMesh(emptyList())
 
         fun fromBone(bone: BedrockBone, textureWidth: Int, textureHeight: Int, lightLevel: Int = -1): BedrockMesh {
-            if (bone.cubes.isEmpty())
+            if (bone.cubes.isEmpty() && bone.baked.isEmpty())
                 return EMPTY
 
-            return merge(bone.cubes.map { fromCube(it, bone, textureWidth, textureHeight, lightLevel) })
+            val baked = BedrockMesh(if (lightLevel < 0) bone.baked else bone.baked.map { it.copy(lightLevel = lightLevel) })
+            if (bone.cubes.isEmpty()) return baked
+            return merge(listOf(baked) + bone.cubes.map { fromCube(it, bone, textureWidth, textureHeight, lightLevel) })
         }
 
         fun fromCube(cube: BedrockCube, bone: BedrockBone, texW: Int, texH: Int, lightLevel: Int = -1): BedrockMesh {

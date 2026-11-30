@@ -17,6 +17,7 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticLoadProgress
 import org.polyfrost.polyplus.client.cosmetics.CosmeticStore
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.gui.wardrobe.CartEntry
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticsLoadingScreen
 import org.polyfrost.polyplus.client.gui.lobbyshell.rememberOnlineConsent
@@ -27,6 +28,7 @@ import org.polyfrost.polyplus.client.gui.wardrobe.checkoutFailureMessage
 import org.polyfrost.polyplus.client.gui.wardrobe.checkoutSuccessMessage
 import org.polyfrost.polyplus.client.gui.wardrobe.cosmeticCartKey
 import org.polyfrost.polyplus.client.gui.wardrobe.equip
+import org.polyfrost.polyplus.client.gui.wardrobe.isLocal
 import org.polyfrost.polyplus.client.gui.wardrobe.rememberCosmeticItems
 import org.polyfrost.polyplus.client.gui.wardrobe.selectAuraColor
 import org.polyfrost.polyplus.client.gui.wardrobe.selectedVariantId
@@ -37,7 +39,9 @@ import org.polyfrost.polyplus.client.utils.ClientPlatform
 @Composable
 internal fun PolyPlusCosmeticsScreen() {
     var consent by rememberOnlineConsent()
-    if (!consent) {
+    // a local folder asks nothing of anyone, so it needs no online services
+    val catalogVersion = LocalCatalog.version
+    if (!consent && LocalCatalog.isEmpty) {
         MinecraftCapesOnlyScreen { consent = true }
         return
     }
@@ -105,7 +109,8 @@ internal fun PolyPlusCosmeticsScreen() {
     }
 
     WardrobeShell(
-        items = allItems,
+        // without online services, only the catalog folder's own items show
+        items = if (consent) allItems else allItems.filter { it.isLocal() },
         ownedIds = ownedIds,
         cart = cart,
         status = status,
@@ -206,5 +211,7 @@ internal fun PolyPlusCosmeticsScreen() {
         },
         onRemoveFromCart = { key -> cart.removeAll { it.key == key } },
         onCheckout = { checkout(cart.mapNotNull { it.storeProductId }) },
+        polyPlusAvailable = consent,
+        onConsent = { consent = true },
     )
 }

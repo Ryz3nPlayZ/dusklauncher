@@ -25,16 +25,13 @@ object MolangParser {
     }
 
     fun parseStatements(input: String): List<MolangStatement> {
-        val trimmed = input.trim()
+        val trimmed = unwrapBlock(input.trim())
         if (trimmed.isEmpty())
             return emptyList()
 
-        return trimmed.splitToSequence(';')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
+        return splitStatements(trimmed)
             .map { segment ->
-                val normalized = segment.removePrefix("return").trim()
-                Parser(normalized).parseStatement()
+                Parser(segment).parseStatement()
             }
             .toList()
     }
@@ -45,9 +42,32 @@ object MolangParser {
             return emptyList()
 
         if (!trimmed.contains(';'))
-            return listOf(Parser(trimmed.removePrefix("return").trim()).parseStatement())
+            return listOf(Parser(trimmed).parseStatement())
 
         return parseStatements(trimmed)
+    }
+
+    /** `{ a; b; }` -> `a; b;`; anything else as it is */
+    private fun unwrapBlock(source: String): String =
+        if (source.startsWith('{') && source.endsWith('}')) source.substring(1, source.length - 1) else source
+
+    /** statements separated by `;` at the top level: one inside braces or parentheses belongs to its block */
+    private fun splitStatements(source: String): List<String> {
+        val out = mutableListOf<String>()
+        var depth = 0
+        var start = 0
+        for (i in source.indices) {
+            when (source[i]) {
+                '{', '(' -> depth++
+                '}', ')' -> depth--
+                ';' -> if (depth == 0) {
+                    out += source.substring(start, i)
+                    start = i + 1
+                }
+            }
+        }
+        out += source.substring(start)
+        return out.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     private class Parser(private val source: String) {
@@ -56,9 +76,12 @@ object MolangParser {
         fun parseStatement(): MolangStatement {
             skipWhitespace()
 
+            // a statement that does not start with a name is an expression: a block, or one written `({...})`
+            if (!isIdentifierStart(peek())) return MolangStatement(null, parseTernary())
+
             if (matchIdentifier("return")) {
                 skipWhitespace()
-                return MolangStatement(null, parseTernary())
+                return MolangStatement(null, parseTernary(), returns = true)
             }
 
             val checkpoint = index
@@ -74,6 +97,21 @@ object MolangParser {
 
             index = checkpoint
             return MolangStatement(null, parseTernary())
+        }
+
+        /** `{ statement; statement }`, each worth what it assigns or works out to */
+        private fun parseBlock(): MolangExpr.Block {
+            consume('{')
+            val statements = mutableListOf<MolangStatement>()
+            while (true) {
+                skipWhitespace()
+                if (peek() == '}') break
+                statements += parseStatement()
+                skipWhitespace()
+                if (peek() == ';') consume(';') else break
+            }
+            expect('}')
+            return MolangExpr.Block(statements)
         }
 
         fun parseExpression(): MolangExpr = parseTernary()
@@ -274,10 +312,11 @@ object MolangParser {
                     skipWhitespace()
                     val expr = parseTernary()
                     skipWhitespace()
-                    expect(')')
-                    return expr
-                }
-                in '0'..'9', '.' -> return MolangExpr.Number(parseNumber())
+                expect(')')
+                return expr
+            }
+            '{' -> return parseBlock()
+            in '0'..'9', '.' -> return MolangExpr.Number(parseNumber())
                 in 'a'..'z', in 'A'..'Z', '_' -> return parseMember()
                 else -> error("Unexpected character '$ch' at $index in '$source'")
             }

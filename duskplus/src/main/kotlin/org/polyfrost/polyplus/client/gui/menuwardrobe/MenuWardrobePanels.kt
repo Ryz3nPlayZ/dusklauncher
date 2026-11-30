@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -51,6 +52,7 @@ import org.polyfrost.polyplus.client.cosmetics.BundleCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticEquipment
 import org.polyfrost.polyplus.client.cosmetics.MojangCape
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.cosmetics.FeaturedBundle
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
 import org.polyfrost.polyplus.client.gui.ThemedIcon
@@ -66,6 +68,9 @@ import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewSource
 import org.polyfrost.polyplus.client.gui.rememberRemoteImage
 import org.polyfrost.polyplus.client.gui.wardrobe.BACK_YAW_DEG
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticUiItem
+import org.polyfrost.polyplus.client.gui.wardrobe.RackGroup
+import org.polyfrost.polyplus.client.gui.wardrobe.RackSlot
+import org.polyfrost.polyplus.client.gui.wardrobe.sameRackSlot
 import org.polyfrost.polyplus.client.gui.wardrobe.OutfitSwitcher
 import org.polyfrost.polyplus.client.gui.wardrobe.PriceLabel
 import org.polyfrost.polyplus.client.gui.wardrobe.createOutfitFromCurrent
@@ -81,40 +86,45 @@ private val SlotArtSize = 30.dp
 private val RailHeaderHeight = 48.dp
 private val BundleRowHeight = 76.dp
 
-private val MAIN_SLOTS = listOf(
-    CosmeticType.Hat,
-    CosmeticType.Cape,
-    CosmeticType.Wings,
-    CosmeticType.Aura,
-    CosmeticType.Pet,
-    CosmeticType.Emote,
+// slots that stay on the rail while empty, so a Dusk+ user still sees where store items go
+private val ONLINE_SLOTS = setOf(
+    RackSlot.Hat, RackSlot.Face, RackSlot.Arms, RackSlot.Shoes,
+    RackSlot.Back, RackSlot.Shoulders, RackSlot.Wings, RackSlot.Cape, RackSlot.Pet, RackSlot.Effect,
 )
 
-private val ACCESSORY_SLOTS = listOf(
-    CosmeticType.Glasses,
-    CosmeticType.Backpack,
-    CosmeticType.Shoulder,
-    CosmeticType.Glove,
-    CosmeticType.Boots,
-)
-
-internal class RailSlot(val type: CosmeticType, val item: CosmeticUiItem?, val cape: MojangCape?) {
+internal class RailSlot(val type: CosmeticType, val label: String, val item: CosmeticUiItem?, val cape: MojangCape?) {
     val name: String? get() = item?.name ?: cape?.name
 }
 
 internal class RailGroup(val title: String, val slots: List<RailSlot>)
 
 internal fun railGroups(items: List<CosmeticUiItem>, mojangCapes: List<MojangCape>, online: Boolean): List<RailGroup> {
-    fun slot(type: CosmeticType) = RailSlot(
-        type,
-        items.firstOrNull { it.type == type && it.equipped },
-        if (type == CosmeticType.Cape) mojangCapes.firstOrNull { it.active } else null,
-    )
-    fun allowed(type: CosmeticType) = online || type == CosmeticType.Cape
-    return listOf(
-        RailGroup("Main", MAIN_SLOTS.filter(::allowed).map(::slot)),
-        RailGroup("Accessories", ACCESSORY_SLOTS.filter(::allowed).map(::slot)),
-    ).filter { it.slots.isNotEmpty() }
+    val owned = items.filter { it.owned }
+    val groups = RackGroup.entries.map { group ->
+        RailGroup(
+            group.label,
+            RackSlot.entries.filter { it.group == group }.mapNotNull { rack ->
+                val inSlot = owned.filter { RackSlot.of(it.type) == rack }
+                val capes = if (rack == RackSlot.Cape) mojangCapes else emptyList()
+                val keep = inSlot.isNotEmpty() || rack == RackSlot.Cape || (online && rack in ONLINE_SLOTS)
+                if (!keep) return@mapNotNull null
+                val worn = inSlot.firstOrNull { it.equipped }
+                // one fixed type per slot, so the picker keeps that slot's filters and framing whatever is worn
+                RailSlot(
+                    type = rack.framing ?: rack.types.last(),
+                    label = rack.label,
+                    item = worn,
+                    cape = capes.firstOrNull { it.active }.takeIf { worn == null },
+                )
+            },
+        )
+    }
+    val emotes = if (online || owned.any { it.type == CosmeticType.Emote }) {
+        listOf(RailGroup("Emotes", listOf(RailSlot(CosmeticType.Emote, "Emote wheel", null, null))))
+    } else {
+        emptyList()
+    }
+    return (groups + emotes).filter { it.slots.isNotEmpty() }
 }
 
 @Composable
@@ -126,13 +136,14 @@ internal fun EquippedRail(
     onRefresh: () -> Unit,
     onSelect: (CosmeticType) -> Unit,
     modifier: Modifier,
+    notes: List<String> = emptyList(),
 ) {
     val slots = remember(groups) { groups.flatMap { it.slots } }
     val requesters = remember(slots.size) { List(slots.size) { FocusRequester() } }
     val scope = rememberCoroutineScope()
     fun step(delta: Int): Boolean {
         if (slots.isEmpty()) return false
-        val current = slots.indexOfFirst { it.type == activeType }
+        val current = slots.indexOfFirst { sameRackSlot(it.type, activeType) }
         val next = when {
             current < 0 -> if (delta > 0) 0 else slots.lastIndex
             else -> (current + delta).coerceIn(0, slots.lastIndex)
@@ -171,14 +182,23 @@ internal fun EquippedRail(
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         for (slot in group.slots) {
                             val requester = requesters[index++]
-                            SlotRow(slot, slot.type == activeType, requester) { onSelect(slot.type) }
+                            SlotRow(slot, sameRackSlot(slot.type, activeType), requester) { onSelect(slot.type) }
                         }
                     }
                 }
             }
         }
+        if (notes.isNotEmpty()) {
+            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (note in notes) {
+                    Text(note, color = CONFLICT_COLOR, style = OneConfigTheme.current.typography.small)
+                }
+            }
+        }
     }
 }
+
+private val CONFLICT_COLOR = Color(0xFFF5C451)
 
 @Composable
 private fun SlotRow(slot: RailSlot, active: Boolean, requester: FocusRequester, onClick: () -> Unit) {
@@ -189,7 +209,7 @@ private fun SlotRow(slot: RailSlot, active: Boolean, requester: FocusRequester, 
             .fillMaxWidth()
             .height(SlotRowHeight)
             .focusRequester(requester)
-            .selectableRow(active, onClick, "${slot.type.displayName}, ${name ?: "Empty"}", OneConfigTheme.shape(CustomizeKit.RowRadius))
+            .selectableRow(active, onClick, "${slot.label}, ${name ?: "Empty"}", OneConfigTheme.shape(CustomizeKit.RowRadius))
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -204,7 +224,7 @@ private fun SlotRow(slot: RailSlot, active: Boolean, requester: FocusRequester, 
             }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(slot.type.displayName, color = SelectionDefaults.itemContentColor(active), style = theme.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
+            Text(slot.label, color = SelectionDefaults.itemContentColor(active), style = theme.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             Text(name ?: "Empty", color = SelectionDefaults.itemSecondaryColor(active), style = theme.typography.small, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
         }
     }
@@ -309,7 +329,7 @@ private fun BundleRow(item: CosmeticUiItem, modifier: Modifier) {
 internal fun CapesOnlyPanel(onTurnOn: () -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         PanelTitle("Minecraft capes only")
-        Text("Cosmetics and outfits need online services. Your Minecraft capes still work.", color = OneConfigTheme.current.mutedText, style = OneConfigTheme.current.typography.body)
+        Text(if (LocalCatalog.isEmpty) "Cosmetics and outfits need online services. Your Minecraft capes still work." else "The store, outfits and skins need online services. Your Minecraft capes and catalog items still work.", color = OneConfigTheme.current.mutedText, style = OneConfigTheme.current.typography.body)
         TextButton(text = "Turn on online services", onClick = onTurnOn, modifier = Modifier.fillMaxWidth(), style = ControlStyle.Primary, size = ControlSize.Large)
     }
 }

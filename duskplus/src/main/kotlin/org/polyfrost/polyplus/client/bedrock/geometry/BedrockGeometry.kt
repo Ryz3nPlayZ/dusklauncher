@@ -22,6 +22,10 @@ data class BedrockBone(
     val cubes: List<BedrockCube>,
     // Parsed from a glow/glowN marker in the bone name -1 inherits parent or ambient light
     val lightLevel: Int = -1,
+    // a mirrored bone: its cubes read their textures the other way round unless they say so themselves
+    val mirror: Boolean = false,
+    // quads already in this bone's space (pixels), drawn as they are; for models that are not made of cubes
+    val baked: List<org.polyfrost.polyplus.client.bedrock.render.BedrockQuad> = emptyList(),
 )
 
 data class BedrockCube(

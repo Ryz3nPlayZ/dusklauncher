@@ -49,10 +49,9 @@ class BedrockBoneRenderer internal constructor(
         zRot += transform.rotation.z * weight
 
         if (transform.scale.x != 1f || transform.scale.y != 1f || transform.scale.z != 1f) {
-            val scaleBlend = 1f + (transform.scale.x - 1f) * weight
-            xScale *= scaleBlend
-            yScale *= scaleBlend
-            zScale *= scaleBlend
+            xScale *= 1f + (transform.scale.x - 1f) * weight
+            yScale *= 1f + (transform.scale.y - 1f) * weight
+            zScale *= 1f + (transform.scale.z - 1f) * weight
         }
     }
 
@@ -66,6 +65,7 @@ class BedrockBoneRenderer internal constructor(
         }
     }
 
+    /** @param hidden bones, with everything under them, that are left out of this draw */
     fun render(
         poseStack: PoseStack,
         buffer: VertexConsumer,
@@ -74,13 +74,15 @@ class BedrockBoneRenderer internal constructor(
         color: Int = -1,
         vScale: Float = 1f,
         vOffset: Float = 0f,
+        hidden: Set<String> = emptySet(),
     ) {
+        if (name in hidden) return
         poseStack.pushPose()
         translateAndRotate(poseStack)
         mesh.render(poseStack.last(), buffer, lightCoords, overlayCoords, color, vScale, vOffset)
 
         for (child in children) {
-            child.render(poseStack, buffer, lightCoords, overlayCoords, color, vScale, vOffset)
+            child.render(poseStack, buffer, lightCoords, overlayCoords, color, vScale, vOffset, hidden)
         }
 
         poseStack.popPose()

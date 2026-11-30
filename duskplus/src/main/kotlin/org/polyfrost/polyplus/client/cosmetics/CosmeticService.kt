@@ -2,6 +2,8 @@ package org.polyfrost.polyplus.client.cosmetics
 
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.polyplus.client.cosmetics.outfits.OutfitLibrary
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
+import org.polyfrost.polyplus.client.cosmetics.local.LocalChange
 import org.polyfrost.polyplus.client.network.http.responses.BodySlot
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticDefinition
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
@@ -32,8 +34,13 @@ object CosmeticService {
     }
 
     suspend fun clearEmote(): Result<Unit> = runCatching {
+        val wasLocal = CosmeticCatalog.selectedEmoteId()?.let(LocalCatalog::isLocal) == true
         CosmeticCatalog.setSelectedEmote(null)
         refreshSubscriptionsBestEffort()
+        //? if >= 1.21.1 || = 1.8.9 {
+        // an emote from the catalog folder is stopped here; there is no service to tell
+        if (wasLocal) return@runCatching CosmeticSync.stopLocalEmote()
+        //?}
         PolyConnection.sendPacket(ServerboundPacket.StopEmote).getOrThrow()
     }
 
@@ -43,6 +50,7 @@ object CosmeticService {
         if (requested.type == CosmeticType.Emote) {
             return equipEmote(cosmeticId)
         }
+        if (LocalCatalog.isLocal(cosmeticId)) return wearLocal(listOfNotNull(LocalCatalog.changeFor(cosmeticId, worn = true)))
         val (targetSlot, resolvedId) = resolveEquip(requested, slot).getOrElse { return Result.failure(it) }
         return setEquippedAndSync(mapOf(targetSlot to resolvedId))
     }
@@ -93,11 +101,19 @@ object CosmeticService {
     fun playEmote(emoteId: Int): Result<Unit> = runCatching {
         require(emoteId in CosmeticCatalog.ownedEmoteIds()) { "Emote #$emoteId is not in your locker" }
         CosmeticCatalog.setSelectedEmote(emoteId)
+        //? if >= 1.21.1 || = 1.8.9 {
+        // an emote from the catalog folder is played here; there is no service to tell
+        if (LocalCatalog.isLocal(emoteId)) return@runCatching CosmeticSync.playLocalEmote(emoteId)
+        //?}
         refreshSubscriptionsBestEffort()
         PolyConnection.sendPacket(ServerboundPacket.PlayEmote(emoteId)).getOrThrow()
     }
 
     fun stopEmote(): Result<Unit> = runCatching {
+        //? if >= 1.21.1 || = 1.8.9 {
+        val localPlaying = CosmeticCatalog.selectedEmoteId()?.let(LocalCatalog::isLocal) == true
+        if (localPlaying) return@runCatching CosmeticSync.stopLocalEmote()
+        //?}
         refreshSubscriptionsBestEffort()
         PolyConnection.sendPacket(ServerboundPacket.StopEmote).getOrThrow()
     }
@@ -125,6 +141,23 @@ object CosmeticService {
     }
 
     private suspend fun setEquippedAndSync(changes: Map<BodySlot, Int?>): Result<Unit> {
+        // a local cosmetic is worn by writing the equip file; there is no service to tell
+        val local = changes.entries.any { (slot, id) ->
+            id?.let(LocalCatalog::isLocal) == true || LocalCatalog.isOwnSlot(slot) ||
+                CosmeticCatalog.localEquipped().equipped[slot]?.let(LocalCatalog::isLocal) == true
+        }
+        if (local) {
+            return wearLocal(changes.map { (slot, id) ->
+                // taking something off needs only its slot; wearing one needs its own slot and look
+                val cosmetic = id?.let { LocalCatalog.find(it) }
+                LocalChange(
+                    slotKey = cosmetic?.first?.slotKey ?: LocalCatalog.slotKeyOf(slot) ?: slot.serializedName,
+                    cosmeticKey = cosmetic?.first?.key,
+                    lookLabel = cosmetic?.second?.label,
+                )
+            })
+        }
+
         val setResult = CosmeticCatalog.setEquipped(PartialEquippedCosmetics(changes))
         if (setResult.isFailure) {
             return setResult
@@ -137,4 +170,8 @@ object CosmeticService {
         }
         return syncLocalActive()
     }
+
+    /** writes the change to the equip file, then puts it on the player */
+    private suspend fun wearLocal(changes: Collection<LocalChange>): Result<Unit> =
+        LocalCatalog.apply(changes).mapCatching { syncLocalActive().getOrThrow() }
 }

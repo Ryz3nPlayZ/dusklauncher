@@ -170,7 +170,11 @@ internal object AttachedCosmeticParser {
         BodySlot.Boots -> PlayerModelBone.BODY
         BodySlot.Shoulder -> PlayerModelBone.BODY
         BodySlot.Pet -> PlayerModelBone.BODY
-        BodySlot.Cape, BodySlot.Unknown -> null
+        // local cosmetics say themselves which player bone each of theirs hangs off
+        BodySlot.Cape, BodySlot.Unknown,
+        BodySlot.Head, BodySlot.Ears, BodySlot.Face, BodySlot.Accessory, BodySlot.Top, BodySlot.Arms,
+        BodySlot.Pants, BodySlot.Shoes, BodySlot.FullBody, BodySlot.Back, BodySlot.Shoulders,
+        BodySlot.WornPet, BodySlot.Effect, BodySlot.CapeModel -> null
     }
 
     private fun ensureAttached(geometry: BedrockGeometry, slot: BodySlot, anchor: PlayerModelBone? = null): BedrockGeometry {

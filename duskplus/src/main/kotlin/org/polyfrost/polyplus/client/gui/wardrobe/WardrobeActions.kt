@@ -12,6 +12,7 @@ import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticGroupView
 import org.polyfrost.polyplus.client.cosmetics.CosmeticService
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.cosmetics.MojangCape
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
 import org.polyfrost.polyplus.client.cosmetics.outfits.OutfitInfo
@@ -254,14 +255,15 @@ internal fun rememberCosmeticItems(refreshKey: Int): List<CosmeticUiItem> =
                 )
             }
 
+        // an emote from the catalog folder sits in its category, where that category comes in the listing
         val emoteItems = CosmeticCatalog.allEmoteDefinitions()
-            .sortedBy { it.id }
+            .sortedWith(compareBy({ LocalCatalog.emoteCategory(it.id)?.order ?: UNCATEGORY_ORDER }, { it.id }))
             .map { emote ->
                 CosmeticUiItem(
                     groupId = emote.id,
                     type = CosmeticType.Emote,
                     name = emote.name,
-                    collection = "${CosmeticType.Emote.displayName} Collection",
+                    collection = LocalCatalog.emoteCategory(emote.id)?.label ?: EMOTE_COLLECTION,
                     owned = emote.id in ownedIds,
                     equipped = selectedEmote == emote.id,
                     variants = listOf(CosmeticVariantUi(emote.id, emote.name)),
@@ -271,6 +273,10 @@ internal fun rememberCosmeticItems(refreshKey: Int): List<CosmeticUiItem> =
 
         groupItems + emoteItems
     }
+
+/** emotes that belong to no category, listed after those that do */
+private const val UNCATEGORY_ORDER = 1.0e9
+internal val EMOTE_COLLECTION = "${CosmeticType.Emote.displayName} Collection"
 
 private fun handSide(variant: CosmeticDefinition): BodySlot? = when {
     variant.allowsSlot(BodySlot.LeftHand) == variant.allowsSlot(BodySlot.RightHand) -> null

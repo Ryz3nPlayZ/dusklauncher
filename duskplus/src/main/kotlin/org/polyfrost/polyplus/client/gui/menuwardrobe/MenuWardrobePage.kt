@@ -44,6 +44,7 @@ import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticLoadProgress
 import org.polyfrost.polyplus.client.cosmetics.MojangCape
+import org.polyfrost.polyplus.client.cosmetics.local.LocalCatalog
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeService
 import org.polyfrost.polyplus.client.cosmetics.MojangCapeState
 import org.polyfrost.polyplus.client.cosmetics.outfits.OutfitLibrary
@@ -59,7 +60,12 @@ import org.polyfrost.polyplus.client.gui.preview.PreviewRotation
 import org.polyfrost.polyplus.client.gui.wardrobe.BACK_VIEW_TYPES
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticUiItem
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticsLoadingScreen
+import org.polyfrost.polyplus.client.gui.wardrobe.RackSlot
 import org.polyfrost.polyplus.client.gui.wardrobe.WardrobeSelection
+import org.polyfrost.polyplus.client.gui.wardrobe.clearOtherCapes
+import org.polyfrost.polyplus.client.gui.wardrobe.isLocal
+import org.polyfrost.polyplus.client.gui.wardrobe.sameRackSlot
+import org.polyfrost.polyplus.client.gui.wardrobe.wearConflicts
 import org.polyfrost.polyplus.client.gui.wardrobe.WardrobeStoreData
 import org.polyfrost.polyplus.client.gui.wardrobe.addEmoteToWheel
 import org.polyfrost.polyplus.client.gui.wardrobe.equip
@@ -168,7 +174,8 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
         }
     }
 
-    val items = rememberCosmeticItems(refreshKey).takeIf { online }.orEmpty()
+    // offline, only the catalog folder's own items show (they need no account)
+    val items = rememberCosmeticItems(refreshKey).let { all -> if (online) all else all.filter { it.isLocal() } }
     val ownedIds = remember(refreshKey) { CosmeticCatalog.ownedIds() }
     val mojangState = MojangCapeService.state
     val mojangCapes = (mojangState as? MojangCapeState.Loaded)?.capes.orEmpty()
@@ -206,6 +213,7 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
             variantId == null -> status = "${item.name} has no variant to equip."
             else -> {
                 status = "Equipping ${item.name}..."
+                clearOtherCapes(item, items)
                 equip(item, variantId, ::completed)
             }
         }
@@ -250,9 +258,10 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
 
     fun pickerModel(type: CosmeticType): PickerModel {
         val wheelPicking = view == WardrobeView.Wheel && type == CosmeticType.Emote
-        val capes = if (type == CosmeticType.Cape) mojangCapes else emptyList()
+        val capeSlot = RackSlot.of(type) == RackSlot.Cape
+        val capes = if (capeSlot) mojangCapes else emptyList()
         val entries = capes.map { PickerEntry("cape-${it.id}", it.name, it.active, null, it) } +
-            items.filter { it.type == type && it.owned }.map { PickerEntry("item-${it.groupId}", it.name, it.equipped, it, null) }
+            items.filter { sameRackSlot(it.type, type) && it.owned }.map { PickerEntry("item-${it.groupId}", it.name, it.equipped, it, null) }
         val chosen = (entries.firstOrNull { it.item != null && it.item.groupId == selectedItem?.groupId && it.item.type == selectedItem.type }
             ?: entries.firstOrNull { it.cape?.id == selectedCape?.id && it.cape != null }).takeUnless { wheelPicking }
         val target = (chosen ?: entries.firstOrNull { it.equipped }).takeUnless { wheelPicking }
@@ -301,9 +310,9 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
                     auraColor = color
                     selectAuraColor(color) { status = it }
                 },
-            ).takeIf { type == CosmeticType.Aura && entries.isNotEmpty() },
-            forceToggle = online && type == CosmeticType.Cape,
-            note = capeNote(mojangState).takeIf { type == CosmeticType.Cape },
+            ).takeIf { entries.any { it.item?.type == CosmeticType.Aura } },
+            forceToggle = online && capeSlot,
+            note = capeNote(mojangState).takeIf { capeSlot },
             status = status,
             picksToWheel = wheelPicking,
         )
@@ -334,7 +343,7 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
     val groups = remember(items, mojangCapes, online) { railGroups(items, mojangCapes, online) }
 
     fun wearing(type: CosmeticType): SlotWearing {
-        val slot = groups.asSequence().flatMap { it.slots }.firstOrNull { it.type == type }
+        val slot = groups.asSequence().flatMap { it.slots }.firstOrNull { sameRackSlot(it.type, type) }
         val item = slot?.item
         val cape = slot?.cape
         val action: (() -> Unit)? = when {
@@ -404,7 +413,8 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
         EquippedRail(
             groups = groups,
             title = when {
-                !online -> "Capes"
+                !online && LocalCatalog.isEmpty -> "Capes"
+                !online -> "Equipped"
                 loadState.ready -> "Equipped"
                 else -> loadState.failure ?: loadState.label
             },
@@ -412,6 +422,7 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
             onBack = onBack,
             onRefresh = ::refresh,
             onSelect = ::openSlot,
+            notes = remember(items) { wearConflicts(items.filter { it.equipped }) },
             modifier = Modifier
                 .padding(start = LobbyLayout.Margin, top = LobbyLayout.Top, bottom = FrameBottom)
                 .width(RailWidth)
