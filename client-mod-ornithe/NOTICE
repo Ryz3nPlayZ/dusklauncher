@@ -49,6 +49,16 @@ Modules
 - Mouse Tweaks (BSD-3-Clause, Copyright (c) 2023 Ivan Molodetskikh / YaLTeR,
   https://github.com/YaLTeR/MouseTweaks): drag and scroll-wheel inventory
   logic, rewritten for 1.8.9's GuiContainer in modules/misc/MouseTweaks.java.
+- Flex-HUD (biome, compass, day counter, entity count, in-game time, weather
+  and its icons, inventory display, light level, distance, pitch display):
+  ported from Dusk's 1.21.11 port of those elements.
+- Jade (CC BY-NC-SA 4.0, Snownee): the Looking At panel's block, fluid and
+  entity readout, harvest tool, growth, states and breaking progress;
+  behaviour only.
+- Dusk's own client-mod (GPL-3.0): Item Pickups, Stopwatch and Resource
+  Packs HUD elements, ported.
+- EvergreenHUD: saturation, block above, custom text, battery and player
+  count elements; behaviour only.
 
 Cosmetics
 ---------
