@@ -25,6 +25,9 @@ pub async fn relay_jar(state: &AppState, game_version: &str) -> Option<PathBuf> 
         .map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' })
         .collect();
     let dir = state.data_dir.join("tools").join("hosting").join(safe);
+    if let Some(jar) = crate::duskplus::fresh_jar(&dir) {
+        return Some(jar);
+    }
     let fetched = async {
         let ver = mr::project_version_for_loader(&state.client, E4MC, game_version, Some("fabric"))
             .await
@@ -47,6 +50,7 @@ pub async fn relay_jar(state: &AppState, game_version: &str) -> Option<PathBuf> 
             for old in jars_in(&dir).into_iter().filter(|p| *p != jar) {
                 let _ = std::fs::remove_file(old);
             }
+            crate::duskplus::mark_fresh(&dir);
             Some(jar)
         }
         Err(e) => {

@@ -2,6 +2,11 @@
 # (gh workflow run gametest -f mc=1.21.11) or push a gametest/* branch
 # (gametest/26.3 or gametest/26.3/anything tests 26.3, others 1.21.11).
 # Dumps the game's threads if a world takes too long to load.
+#
+# perf=true runs a benchmark instead (26.2 by default, see the perf job):
+# gh workflow run gametest -r <branch> -f perf=true
+# launcher=true runs the launcher's Rust tests instead (no release job runs them).
+# duskplus=true builds every Dusk+ line the release ships, and uploads nothing.
 name: gametest
 
 on:
@@ -13,11 +18,30 @@ on:
       vfp:
         description: ViaFabricPlus version to run alongside (optional)
         default: ''
+      perf:
+        description: Benchmark DuskClient alone, with the released Dusk+ and with this branch's Dusk+
+        type: boolean
+        default: false
+      perf_rounds:
+        description: Benchmark rounds (each runs every variant once)
+        default: '2'
+      base_release:
+        description: Release whose Dusk+ is the baseline (default the latest)
+        default: ''
+      launcher:
+        description: Run the launcher's Rust tests instead
+        type: boolean
+        default: false
+      duskplus:
+        description: Build every Dusk+ line instead (nothing is uploaded)
+        type: boolean
+        default: false
   push:
     branches: ['gametest/**']
 
 jobs:
   client-gametest:
+    if: ${{ !inputs.perf && !inputs.launcher && !inputs.duskplus }}
     runs-on: ubuntu-latest
     steps:
       - name: Pick the version
@@ -43,6 +67,13 @@ jobs:
       # 26.3 has no GL window on Xvfb and falls back to Vulkan (lavapipe)
       - name: Virtual display + software GL and Vulkan
         run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      # a cold Gradle cache pulls loom's libraries from Maven Central, which
+      # throttles: resolve first, retried (see the script)
+      - name: Fetch the build's dependencies
+        working-directory: client-mod
+        env:
+          VFP: ${{ inputs.vfp }}
+        run: ../tools/ci/gradle-retry.sh gradle help -Pmc=$MC ${VFP:+-Pvfp=$VFP} --console=plain
       - name: Run the client gametests
         working-directory: client-mod
         # a game with no backend shows a modal error box and waits on it
@@ -70,3 +101,178 @@ jobs:
             client-mod/build/run/clientGameTest/crash-reports/
             client-mod/build/run/clientGameTest/screenshots/
           if-no-files-found: ignore
+
+  # The benchmark: DuskClient's PerfGameTest (src/gametest) in three set-ups,
+  # interleaved on one runner so they share its hardware:
+  #   none     DuskClient alone, as before Dusk+
+  #   release  plus the Dusk+ build players get from the latest release, with
+  #            the libraries and e4mc the launcher adds next to it
+  #   head     plus this branch's Dusk+ build, same libraries
+  # Each run records launch time, time per tick+frame (gametests tick in
+  # lockstep, so it is not a free frame rate), heap, classes and a JFR
+  # profile; the job summary has the table, the log the JFR breakdown.
+  perf:
+    if: ${{ inputs.perf }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      MC: ${{ inputs.mc == '1.21.11' && '26.2' || inputs.mc }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.7.1
+      - name: Virtual display + software GL and Vulkan
+        run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Build this branch's Dusk+
+        working-directory: duskplus
+        run: |
+          set -eu
+          ../tools/ci/gradle-retry.sh ./gradlew :$MC-fabric:help --console=plain
+          ./gradlew :$MC-fabric:build -x test -x detektMain -x detekt --console=plain
+          mkdir -p ../perf/mods-head
+          cp "$(ls versions/$MC-fabric/build/libs/polyplus-*+$MC.jar)" ../perf/mods-head/duskplus-$MC.jar
+          ./gradlew --stop
+      - name: Get the released Dusk+, its libraries and e4mc
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ inputs.base_release }}
+        run: |
+          set -eu
+          tag=${BASE:-$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName)}
+          echo "Baseline: $tag"
+          mkdir -p perf/mods-release perf/libs
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p "duskplus-$MC.jar" -D perf/mods-release
+          # what the launcher picks: the newest release build for the version and Fabric
+          for p in oneconfig polycompose fabric-language-kotlin qANg5Jrr; do
+            url=$(curl -fsSL --retry 4 -A dusklauncher-ci-perf -G "https://api.modrinth.com/v2/project/$p/version" \
+                    --data-urlencode "game_versions=[\"$MC\"]" --data-urlencode 'loaders=["fabric"]' \
+                  | jq -r '((map(select(.version_type == "release")) | .[0]) // .[0]) | ((.files | map(select(.primary)) | .[0]) // .files[0]) | .url')
+            if [ -z "$url" ] || [ "$url" = null ]; then echo "::warning::no $p build for $MC on Modrinth"; continue; fi
+            echo "$p: $url"
+            curl -fsSL --retry 4 -A dusklauncher-ci-perf -o "perf/libs/$(basename "$url")" "$url"
+          done
+          cp perf/libs/*.jar perf/mods-release/
+          cp perf/libs/*.jar perf/mods-head/
+          ls -la perf/mods-*
+      - name: Fetch the build's dependencies
+        working-directory: client-mod
+        run: ../tools/ci/gradle-retry.sh gradle gametestClasses -Pmc=$MC --console=plain
+      - name: Run the variants
+        working-directory: client-mod
+        env:
+          ROUNDS: ${{ inputs.perf_rounds }}
+        run: |
+          # a variant that fails must not stop the others (the default shell is bash -e)
+          set +e -u
+          out=$GITHUB_WORKSPACE/perf/results
+          mkdir -p "$out"
+          for round in $(seq 1 "${ROUNDS:-2}"); do
+            for v in none release head; do
+              mods=()
+              [ "$v" != none ] && mods=("-Pperf_mods=$GITHUB_WORKSPACE/perf/mods-$v")
+              echo "::group::$v, round $round"
+              # each variant keeps its own game directory, so Dusk+'s first-run
+              # changes don't carry into the others; round 1 is a first launch
+              rd=build/run/clientGameTest
+              rm -rf "$rd"
+              [ -d "$GITHUB_WORKSPACE/perf/run-$v" ] && mv "$GITHUB_WORKSPACE/perf/run-$v" "$rd"
+              start=$(date +%s)
+              timeout 900 xvfb-run -a -s "-screen 0 1920x1080x24" gradle runClientGameTest -Pmc=$MC "${mods[@]}" \
+                -Pperf_out="$out/$v-$round.json" -Pperf_label=$v --console=plain > "$out/$v-$round.log" 2>&1
+              status=$?
+              echo "exit $status after $(( $(date +%s) - start ))s"
+              grep -m1 -F '[DuskPerf]' "$out/$v-$round.log" || {
+                # no result: show why, the first errors and the end of the log
+                grep -v 'Error loading class' "$out/$v-$round.log" \
+                  | grep -m 40 -E 'Exception|Error|Caused by|[Rr]equires|[Ii]ncompatible|[Cc]rash|FAILED'
+                tail -n 40 "$out/$v-$round.log"
+              }
+              grep -m 6 -E 'Lobby (registries|scene)' "$out/$v-$round.log"
+              cp build/run/clientGameTest/logs/latest.log "$out/$v-$round-game.log" 2>/dev/null || true
+              cp -r build/run/clientGameTest/screenshots "$out/$v-$round-screenshots" 2>/dev/null || true
+              rm -rf "$rd/screenshots" "$rd/logs" "$rd/crash-reports"
+              [ -d "$rd" ] && mv "$rd" "$GITHUB_WORKSPACE/perf/run-$v"
+              echo "::endgroup::"
+              [ -f "$out/$v-$round.json" ] || echo "::warning::$v round $round left no result (exit $status)"
+            done
+          done
+      - name: Summarize
+        if: always()
+        run: |
+          set +e -u
+          r=perf/results
+          for f in $r/*-1.jfr; do
+            [ -f "$f" ] || continue
+            tid=$(jq -r '.render_thread_id // empty' "${f%.jfr}.json")
+            java tools/perf/JfrHot.java "$f" "id:${tid:-1}" 30 | tee "${f%.jfr}-hot.txt"
+          done
+          for f in $r/*-1-launch.jfr; do
+            [ -f "$f" ] || continue
+            java tools/perf/JfrHot.java "$f" "*" 30 | tee "${f%.jfr}-hot.txt"
+          done
+          # last, so the end of the log has the table
+          python3 tools/perf/summarize.py $r none,release,head | tee -a "$GITHUB_STEP_SUMMARY"
+          for f in $r/*.json; do echo "== $f"; jq -c 'del(.per_tick_ms)' "$f"; done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: perf-${{ env.MC }}
+          path: perf/results
+          if-no-files-found: ignore
+
+  launcher-tests:
+    if: ${{ inputs.launcher }}
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux webkit + appindicator deps
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: launcher
+      # tauri's build wants the bundled resources and the built frontend to
+      # exist; the tests need neither, so stand-ins do
+      - name: Stand-ins for the frontend and the bundled jars
+        working-directory: launcher
+        run: |
+          mkdir -p dist src-tauri/resources
+          [ -f dist/index.html ] || echo '<!doctype html><title>test</title>' > dist/index.html
+          touch src-tauri/resources/.keep
+      - name: cargo test
+        working-directory: launcher
+        run: cargo test --workspace --locked
+
+  # the release's Dusk+ builds (release.yml), for a branch: compile only
+  duskplus-build:
+    if: ${{ inputs.duskplus }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ['1.8.9', '1.21.1', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1', '26.2', '26.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      # 1.8.9 is the Ornithe build (versions/1.8.9-ornithe), the rest are Fabric
+      - name: Fetch the Dusk+ build's dependencies
+        working-directory: duskplus
+        run: |
+          if [ "${{ matrix.mc }}" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
+          ../tools/ci/gradle-retry.sh ./gradlew ":${{ matrix.mc }}-$platform:help" --console=plain
+      - name: Build the Dusk+ jar
+        working-directory: duskplus
+        run: |
+          if [ "${{ matrix.mc }}" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
+          ./gradlew ":${{ matrix.mc }}-$platform:build" -x test -x detektMain -x detekt --console=plain

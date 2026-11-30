@@ -1,6 +1,10 @@
 pluginManagement {
     repositories {
         maven { url = 'https://maven.fabricmc.net/' }
+        // loom's own libraries (gson, asm, kotlin-metadata, ...) live on Maven
+        // Central; without this they came through plugins.gradle.org's redirect,
+        // which answered "not found" when Central throttled CI (v0.7.40)
+        mavenCentral()
         gradlePluginPortal()
     }
 }
