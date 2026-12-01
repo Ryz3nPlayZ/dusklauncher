@@ -82,12 +82,18 @@ import org.polyfrost.polyplus.client.network.http.responses.BodySlot
 import java.util.UUID
 //?}
 
+import org.polyfrost.polyplus.client.emotes.playback.EmoteController
+import org.polyfrost.polyplus.client.emotes.Emote
+
 //? if >= 1.21.4 {
 import com.mojang.blaze3d.ProjectionType
 import org.polyfrost.polyplus.client.cosmetics.access.AvatarEmoteRenderAccess
-import org.polyfrost.polyplus.client.emotes.playback.EmoteController
-import org.polyfrost.polyplus.client.emotes.Emote
 //?}
+
+//? if >= 1.21.4 && < 1.21.8 {
+/*import org.polyfrost.polyplus.client.PolyPlusClient
+import kotlinx.coroutines.launch
+*///?}
 
 //? if < 1.21.8 || >= 26.1 {
 import org.joml.Matrix4f
@@ -222,9 +228,8 @@ object PlayerPreviewRenderer {
 
     private fun previewTicks(): Float = ((System.nanoTime() - clockStart) / NANOS_PER_TICK).toFloat()
 
-    //? if >= 1.21.8 {
     // the preview player's emote: one controller for as long as the game runs, so its clock
-    // survives the preview's render state being built again every frame. (Older previews stay still.)
+    // survives the preview's render state being built again every frame.
     private val previewEmoteController = EmoteController()
 
     // the emote asked for last; a request made while an earlier one is still loading supersedes it
@@ -268,9 +273,17 @@ object PlayerPreviewRenderer {
         if (previewEmoteController.isActive) return
         if (System.currentTimeMillis() - previewEmoteStartedMs >= (resetSeconds * 1000f).toLong()) playPreviewEmote(emote)
     }
-    //?} else {
-    /*fun previewEmote(definition: CosmeticDefinition?) {}
-    *///?}
+
+    /** The preview's emote for the model hook when [entity] is the preview player, else null. */
+    @JvmStatic
+    fun previewEmoteFor(entity: Any?): EmoteController? =
+        if (entity != null && isLegacyPreview(entity)) previewEmoteController.also { settlePreviewEmote() } else null
+
+    // 1.21.1 has no render states, so its model reads the emote off the entity it draws
+    //? if < 1.21.4 {
+    /*private fun isLegacyPreview(entity: Any): Boolean = entity === legacyDummy
+    *///?} else
+    private fun isLegacyPreview(entity: Any): Boolean = false
     private val tintByEntityId = ConcurrentHashMap<Int, PreviewTint>()
 
     @JvmStatic
@@ -1299,13 +1312,7 @@ object PlayerPreviewRenderer {
     }
 
     private fun legacyState(skin: PlayerSkin, yawDeg: Float): PlayerRenderState = PlayerRenderState().apply {
-        (this as? AvatarEmoteRenderAccess)?.let {
-            //? if >= 1.21.8 {
-            it.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
-            //?} else {
-            /*it.`polyplus$bindEmoteController`(EmoteController())
-            *///?}
-        }
+        (this as? AvatarEmoteRenderAccess)?.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
         applyModCompat(this)
         this.skin = skin
         showHat = true

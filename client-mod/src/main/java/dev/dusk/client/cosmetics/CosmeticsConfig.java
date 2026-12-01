@@ -28,8 +28,6 @@ public final class CosmeticsConfig {
 
     /** The registry cape the local player has equipped, or -1. */
     public int capeId() {
-        // Dusk+ wears the loadout from its own rack; ours would be a second cape on top of it
-        if (dev.dusk.client.gui.DuskLobbyScreen.yieldsToDuskPlus()) return -1;
         return slot("cape");
     }
 
@@ -40,8 +38,6 @@ public final class CosmeticsConfig {
 
     /** The registry accessories the local player has equipped ({@code accessories: [ids]}). */
     public List<Integer> accessoryIds() {
-        // handed over to Dusk+ with the wardrobe, which reads the same loadout file
-        if (dev.dusk.client.gui.DuskLobbyScreen.yieldsToDuskPlus()) return List.of();
         List<Integer> out = new ArrayList<>();
         if (loadout == null) return out;
         JsonElement e = loadout.get("accessories");

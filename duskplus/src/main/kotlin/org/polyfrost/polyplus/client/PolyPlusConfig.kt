@@ -478,7 +478,7 @@ object PolyPlusConfig : Config("${PolyPlusConstants.ID}.json", "Dusk Client", Ca
         subcategory = "Keybinds",
         description = "Open the Dusk Client Emote Wheel",
     )
-    var emoteWheelKeybind = OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { state ->
+    var emoteWheelKeybind = OneConfigKeybind(intArrayOf(InputConstants.KEY_B), null, KeyModifiers.NONE, 0L) { state ->
         EmoteWheelKeybind.onKeybindState(state)
         true
     }

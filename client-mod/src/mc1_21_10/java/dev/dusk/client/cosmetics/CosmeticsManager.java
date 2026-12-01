@@ -190,8 +190,11 @@ public final class CosmeticsManager {
         int capeId = -1;
         List<Integer> accessoryIds = List.of();
         if (local) {
-            capeId = cfg.capeId();
-            accessoryIds = cfg.accessoryIds();
+            // Dusk+ wears the loadout from its own rack; ours would stack on it
+            if (!dev.dusk.client.gui.DuskLobbyScreen.yieldsToDuskPlus()) {
+                capeId = cfg.capeId();
+                accessoryIds = cfg.accessoryIds();
+            }
         } else if (cfg.showOthers) {
             DuskProvider.Loadout l = DuskProvider.fetch(uuid);
             if (l != null) {

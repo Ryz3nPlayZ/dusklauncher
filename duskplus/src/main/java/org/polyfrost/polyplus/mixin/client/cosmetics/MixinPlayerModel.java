@@ -35,6 +35,7 @@ import org.polyfrost.polyplus.client.cosmetics.access.AvatarEmoteRenderAccess;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import org.polyfrost.polyplus.client.cosmetics.access.PlayerEmotesAccess;
+import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewRenderer;
 import org.polyfrost.polyplus.client.cosmetics.access.PlayerModelRootAccess;
 import org.spongepowered.asm.mixin.Unique;
 *///?}
@@ -105,7 +106,8 @@ public class MixinPlayerModel
         if (!(entity instanceof AbstractClientPlayer player) || !(player instanceof PlayerEmotesAccess playerAccess))
             return;
 
-        EmoteController controller = playerAccess.polyplus$emoteController();
+        EmoteController controller = PlayerPreviewRenderer.previewEmoteFor(player);
+        if (controller == null) controller = playerAccess.polyplus$emoteController();
         if (!controller.isActive())
             return;
 
