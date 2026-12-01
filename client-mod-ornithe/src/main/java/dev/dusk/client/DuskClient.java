@@ -91,6 +91,7 @@ import dev.dusk.client.modules.render.NoPumpkinBlur;
 import dev.dusk.client.modules.render.HungerInfo;
 import dev.dusk.client.modules.render.SkinLayers3D;
 import dev.dusk.client.modules.render.CapePhysics;
+import dev.dusk.client.modules.render.RenderScale;
 import dev.dusk.client.modules.render.FogControl;
 import dev.dusk.client.modules.render.ItemScale;
 import dev.dusk.client.modules.hud.FullInventory;
@@ -250,6 +251,7 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new HungerInfo());
         modules.register(new SkinLayers3D());
         modules.register(new CapePhysics());
+        modules.register(new RenderScale());
         modules.register(new FogControl());
         modules.register(new FullInventory());
         modules.register(new ItemScale());

@@ -38,6 +38,8 @@
     "FoodTooltipMixin",
     "SkinLayersMixin",
     "CapePhysicsMixin",
+    "RenderScaleMixin",
+    "RenderTargetAccessor",
     "events.MinecraftEventsMixin",
     "events.ScreenEventsMixin",
     "events.GameGuiEventsMixin",
