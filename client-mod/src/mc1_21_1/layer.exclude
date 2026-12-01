@@ -13,3 +13,7 @@ java/dev/dusk/client/mixin/capes/**
 java/dev/dusk/client/mixin/DamageStateMixin.java
 java/dev/dusk/client/render/DamageTintState.java
 java/dev/dusk/client/mixin/itemphysics/ItemPhysicsStateMixin.java
+# Color Saturation on 1.21-1.21.1 uses the legacy program (shaders/program/duskclient_color_saturation.*)
+resources/assets/duskclient/post_effect/color_saturation.json
+resources/assets/duskclient/shaders/post/color_saturation.fsh
+resources/assets/duskclient/shaders/post/color_saturation.json

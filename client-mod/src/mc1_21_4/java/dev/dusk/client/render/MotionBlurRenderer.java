@@ -69,9 +69,12 @@ public final class MotionBlurRenderer {
         } finally {
             Perf.end(BLUR, Perf.WORLD, t0);
         }
+        t0 = Perf.start();
+        ColorSaturationRenderer.render();
+        Perf.end(SATURATION, Perf.WORLD, t0);
     }
 
-    private static final Perf.Section BLUR = Perf.part("Motion Blur");
+    private static final Perf.Section BLUR = Perf.part("Motion Blur"), SATURATION = Perf.part("Color Saturation");
 
     private static void blurFrame() {
         MotionBlur module = MotionBlur.instance();
