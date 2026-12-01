@@ -3,3 +3,7 @@ java/dev/dusk/client/mixin/cosmetics/AvatarRendererMixin.java
 java/dev/dusk/client/mixin/cosmetics/AvatarRenderStateMixin.java
 # MC-301281 (ToggleKeyMapping.shouldRestoreStateOnScreenClosed) is 1.21.9+.
 java/dev/dusk/client/mixin/toggle/ToggleRestoreMixin.java
+# Block Highlight needs Fabric's v1.world render events (1.21.9+); this layer
+# carries a HighlightPlatform stub, so 1.21.8 and older keep vanilla's outline.
+java/dev/dusk/client/render/highlight/**
+java/dev/dusk/client/mixin/VoxelShapeInvoker.java

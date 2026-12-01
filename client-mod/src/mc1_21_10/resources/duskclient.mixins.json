@@ -4,6 +4,7 @@
   "compatibilityLevel": "${java_level}",
   "client": [
     "CustomSkyMixin",
+    "VoxelShapeInvoker",
     "particles.TrackingEmitterMixin",
     "particles.TotemParticleMixin",
     "particles.TotemEmitterMixin",
