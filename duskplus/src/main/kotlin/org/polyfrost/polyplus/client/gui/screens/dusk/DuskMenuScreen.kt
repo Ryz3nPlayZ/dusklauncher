@@ -53,6 +53,7 @@ import org.polyfrost.oneconfig.api.ui.v1.components.Divider
 import org.polyfrost.oneconfig.api.ui.v1.components.EmptyState
 import org.polyfrost.oneconfig.api.ui.v1.components.EscapeCloses
 import org.polyfrost.oneconfig.api.ui.v1.components.IconButton
+import org.polyfrost.oneconfig.api.ui.v1.components.ProvidePopupSounds
 import org.polyfrost.oneconfig.api.ui.v1.components.ScrollContainer
 import org.polyfrost.oneconfig.api.ui.v1.components.SearchField
 import org.polyfrost.oneconfig.api.ui.v1.components.SectionHeader
@@ -62,11 +63,13 @@ import org.polyfrost.oneconfig.api.ui.v1.components.Text
 import org.polyfrost.oneconfig.api.ui.v1.components.TooltipPlacement
 import org.polyfrost.oneconfig.api.ui.v1.components.selectableRow
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
+import org.polyfrost.oneconfig.internal.ui.api.ConfigRegistry
 import org.polyfrost.oneconfig.internal.ui.screens.ConfigScreen
 import org.polyfrost.oneconfig.internal.ui.shell.LocalShell
 import org.polyfrost.oneconfig.internal.ui.shell.ShellController
 import org.polyfrost.polyplus.client.dusk.DuskMenu
 import org.polyfrost.polyplus.client.dusk.DuskModules
+import org.polyfrost.polyplus.client.gui.PolyPlusCosmeticsScreen
 import org.polyfrost.polyplus.client.gui.SOCIAL_ASSETS
 import org.polyfrost.polyplus.client.gui.SocialWindowScrim
 import org.polyfrost.polyplus.client.gui.ThemedIcon
@@ -82,6 +85,8 @@ import org.polyfrost.polyplus.client.gui.screens.settings.InputPageScroll
 import org.polyfrost.polyplus.client.gui.screens.settings.KeyBindsKeymap
 import org.polyfrost.polyplus.client.gui.screens.settings.KeyBindsSection
 import org.polyfrost.polyplus.client.gui.screens.settings.KeyBindsState
+import org.polyfrost.polyplus.client.gui.screens.settings.OneClientConfigs
+import org.polyfrost.polyplus.client.gui.screens.settings.OneClientSettingsPages
 import org.polyfrost.polyplus.client.gui.screens.settings.rememberRefresh
 import org.polyfrost.polyplus.client.gui.screens.shellSurface
 import org.polyfrost.polyplus.client.utils.ClientPlatform
@@ -106,10 +111,15 @@ private val CATEGORY_ORDER = listOf("HUD", "RENDER", "MOVEMENT", "UTILITY")
 private val IN_WINDOW = mapOf(
     "FRIENDS" to null, "PACKS" to "packSearch", "KEYBINDS" to null, "PREFERENCES" to null,
     "PERFORMANCE" to "perf", "WAYPOINTS" to "waypoints", "QUESTS" to "quests", "MEDIA" to "media",
-    "STYLES" to "styleCategories", "STATS" to "stats", "THEMES" to null,
+    "STYLES" to "styleCategories", "STATS" to "stats", "THEMES" to null, "WARDROBE" to null,
 ).filter { (_, needs) -> needs == null || DuskMenu.has(needs) }.keys.toList()
 
-private fun iconOf(entry: String): String = when (entry) {
+// Dusk+'s own settings trees, drawn as the rail's last section so there is one Dusk Client window
+private const val CLIENT = "CLIENT:"
+private const val CLIENT_SECTION = "Client"
+private const val CONFIG_PREFIX = "oneclient:config:"
+
+private fun iconOf(entry: String): String = if (entry.startsWith(CLIENT)) OneClientConfigs.icon(entry.removePrefix(CLIENT)) else when (entry) {
     "ALL" -> "dots-grid"
     "NEW" -> "star"
     "HUD" -> "hud"
@@ -136,12 +146,12 @@ private fun iconOf(entry: String): String = when (entry) {
  * at Dusk's proportions. Modules, Friends, Packs and Keybinds are shown here; every other sidebar
  * entry opens Dusk's own page, whose back button returns to this window.
  */
-class DuskMenuScreen(parent: Screen?) : ShellScreen(ScreenRouter.fallbackShell(), parent) {
+class DuskMenuScreen(parent: Screen?, start: String? = null) : ShellScreen(ScreenRouter.fallbackShell(), parent) {
     override val title: String get() = "Dusk Client"
 
     override val chrome: Boolean get() = false
 
-    internal var entry by mutableStateOf(startEntry())
+    internal var entry by mutableStateOf(start ?: startEntry())
     internal var module by mutableStateOf<String?>(null)
     internal var query by mutableStateOf("")
 
@@ -233,6 +243,8 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
                     screen.entry == "STYLES" -> DuskStylesPage { PageHeader(screen, "Styles") }
                     screen.entry == "STATS" -> DuskStatsPage { PageHeader(screen, "Stats") }
                     screen.entry == "THEMES" -> ThemesPage(screen)
+                    screen.entry == "WARDROBE" -> WardrobePage(screen)
+                    screen.entry.startsWith(CLIENT) -> key(screen.entry) { ClientConfigPage(screen, screen.entry.removePrefix(CLIENT)) }
                     else -> ModuleGrid(screen)
                 }
             }
@@ -242,7 +254,7 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
 
 @Composable
 private fun Rail(screen: DuskMenuScreen, modifier: Modifier) {
-    val pages = remember { withThemes(DuskMenu.pages()) }
+    val pages = remember { withClient(withThemes(DuskMenu.pages())) }
     val inWorld = ClientPlatform.inWorld()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().height(HeaderHeight).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -257,7 +269,7 @@ private fun Rail(screen: DuskMenuScreen, modifier: Modifier) {
                         contentPadding = PaddingValues(0.dp),
                     )
                     members.forEach { page ->
-                        val local = page.entry in MODULE_ENTRIES || page.entry in IN_WINDOW
+                        val local = page.entry in MODULE_ENTRIES || page.entry in IN_WINDOW || page.entry.startsWith(CLIENT)
                         val active = local && screen.entry == page.entry && screen.module == null && screen.query.isBlank()
                         RailRow(page.label, iconOf(page.entry), active, external = !local) {
                             if (local) {
@@ -501,6 +513,42 @@ private fun withThemes(pages: List<DuskMenu.Page>): List<DuskMenu.Page> {
     val at = pages.indexOfFirst { it.entry == "PREFERENCES" }
     val anchor = pages.getOrNull(at) ?: pages.lastOrNull() ?: return pages
     return pages.toMutableList().apply { add(if (at < 0) size else at + 1, DuskMenu.Page(anchor.section, "THEMES", "Themes", false)) }
+}
+
+private fun withClient(pages: List<DuskMenu.Page>): List<DuskMenu.Page> =
+    pages + OneClientConfigs.entries().map { DuskMenu.Page(CLIENT_SECTION, CLIENT + it.id.removePrefix(CONFIG_PREFIX), it.label, false) }
+
+@Composable
+private fun ClientConfigPage(screen: DuskMenuScreen, id: String) {
+    val title = remember(id) { OneClientConfigs.entries().firstOrNull { it.id == CONFIG_PREFIX + id }?.label ?: "Settings" }
+    val revision = ConfigRegistry.revision
+    val tree = remember(id, revision) { OneClientSettingsPages.tree(id) }
+    val shell = remember { ShellController() }
+    DisposableEffect(id) { onDispose { OneClientSettingsPages.save(id) } }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader(screen, title)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            if (tree == null) {
+                EmptyState("These settings aren't loaded yet", Modifier.fillMaxSize(), icon = "settings")
+            } else {
+                CompositionLocalProvider(LocalShell provides shell) {
+                    key(revision, tree) { ConfigScreen(tree, pageKey = "dusk-menu/client/$id", configId = id) }
+                }
+            }
+        }
+    }
+}
+
+// Dusk+'s wardrobe (catalog wearables, emotes, Dusk capes) in the window instead of a separate OneConfig page
+@Composable
+private fun WardrobePage(screen: DuskMenuScreen) {
+    val shell = remember { ShellController() }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader(screen, "Wardrobe")
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            CompositionLocalProvider(LocalShell provides shell) { ProvidePopupSounds(false) { PolyPlusCosmeticsScreen() } }
+        }
+    }
 }
 
 @Composable

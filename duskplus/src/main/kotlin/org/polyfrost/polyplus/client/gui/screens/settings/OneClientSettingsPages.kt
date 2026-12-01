@@ -58,6 +58,8 @@ internal object OneClientSettingsPages : SettingsEntryProvider {
     fun register() = SettingsPages.register(this)
 
     override fun entries(): List<SettingsEntry> {
+        // with Dusk loaded these pages live in the Dusk window instead
+        if (org.polyfrost.polyplus.client.dusk.DuskMenu.present) return emptyList()
         var previous = "oneclient:mods"
         return OneClientConfigs.entries().map { entry ->
             val placement = SettingsPlacement.After(previous)
@@ -152,11 +154,11 @@ internal object OneClientSettingsPages : SettingsEntryProvider {
         )
     }
 
-    private fun tree(id: String): Tree? =
+    fun tree(id: String): Tree? =
         runCatching { ConfigRegistry.findTree(id) }.getOrNull()
             ?: runCatching { ConfigManager.active().trees().firstOrNull { it.id == id } }.getOrNull()
 
-    private fun save(id: String) {
+    fun save(id: String) {
         saver.execute {
             runCatching {
                 val manager = ConfigManager.active()

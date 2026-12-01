@@ -203,7 +203,7 @@ internal object OneClientConfigs {
         return (listOf(words.first()) + words.drop(1).map { word -> if (word.drop(1).any { it.isUpperCase() }) word else word.lowercase() }).joinToString(" ")
     }
 
-    private fun icon(id: String): String = if (id == DUSK) "assets/polyplus/brand/oneclient.svg" else when (id.removePrefix(PREFIX).removeSuffix(".json")) {
+    fun icon(id: String): String = if (id == DUSK) "assets/polyplus/brand/oneclient.svg" else when (id.removePrefix(PREFIX).removeSuffix(".json")) {
         MAIN.removeSuffix(".json") -> "settings"
         "cosmetics" -> "assets/polyplus/ico/stars.svg"
         "lobby" -> SOCIAL_ASSETS + "minecraft-block.svg"

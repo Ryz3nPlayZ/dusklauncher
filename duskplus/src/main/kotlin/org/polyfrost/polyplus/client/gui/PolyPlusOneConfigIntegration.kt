@@ -18,6 +18,8 @@ import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
 import org.polyfrost.oneconfig.internal.ui.screens.ModConfig
 import org.polyfrost.polyplus.PolyPlusConstants
 import org.polyfrost.polyplus.client.PolyPlusConfig
+import org.polyfrost.polyplus.client.dusk.DuskMenu
+import org.polyfrost.polyplus.client.gui.screens.dusk.DuskMenuScreen
 import org.polyfrost.polyplus.client.features.DefaultModOrder
 import org.polyfrost.polyplus.client.gui.lobbyshell.LobbyPage
 import org.polyfrost.polyplus.client.gui.screens.settings.SettingsMemory
@@ -45,6 +47,8 @@ object PolyPlusOneConfigIntegration {
     ) {
         override val order: Int get() = 150
 
+        override val showInSidebar: Boolean get() = !DuskMenu.present
+
         @Composable
         override fun Content() = ProvidePopupSounds(false) { PolyPlusCosmeticsScreen() }
     }
@@ -69,9 +73,10 @@ object PolyPlusOneConfigIntegration {
         spec.icon,
         group,
     ) {
-        private val configId = "${PolyPlusConstants.ID}${spec.file}.json"
+        val configId = "${PolyPlusConstants.ID}${spec.file}.json"
 
-        override val showInSidebar: Boolean get() = sectionShown.value
+        // with Dusk loaded these pages sit in the Dusk window, so OneConfig doesn't show a second "Dusk Client"
+        override val showInSidebar: Boolean get() = sectionShown.value && !DuskMenu.present
 
         @Composable
         override fun Content() = ModConfig(configId)
@@ -87,8 +92,8 @@ object PolyPlusOneConfigIntegration {
         OneClientPageSpec("screens", "-screens", "Screens", "cog"),
     ).mapIndexed { index, spec -> OneClientConfigPage(spec, index, oneClientGroup) }
 
-    private val generalPage = oneClientPages.first()
-    private val screensPage = oneClientPages.last()
+    private val generalPage = oneClientPages.first() as OneClientConfigPage
+    private val screensPage = oneClientPages.last() as OneClientConfigPage
 
     fun register() {
         if (OneConfigPages.byId(wardrobePage.id) == null) OneConfigPages.register(wardrobePage)
@@ -99,7 +104,11 @@ object PolyPlusOneConfigIntegration {
     }
 
     @JvmStatic
-    fun openCosmetics() = OneConfigUI.open(wardrobePage)
+    fun openCosmetics() {
+        if (!DuskMenu.present) return OneConfigUI.open(wardrobePage)
+        val host = ClientPlatform.currentScreen()?.takeUnless { OneConfigUI.isOneConfigScreen(it) }
+        ClientPlatform.setScreen(DuskMenuScreen(host, "WARDROBE"))
+    }
 
     fun openCosmeticsFromKeybind() {
         val screen = ClientPlatform.currentScreen()
@@ -117,10 +126,16 @@ object PolyPlusOneConfigIntegration {
     fun openSettings() = OneConfigUI.open()
 
     @JvmStatic
-    fun openOneClientSettings() = openReturning { OneConfigUI.open(generalPage) }
+    fun openOneClientSettings() = openPage(generalPage)
 
     @JvmStatic
-    fun openScreensSettings() = openReturning { OneConfigUI.open(screensPage) }
+    fun openScreensSettings() = openPage(screensPage)
+
+    private fun openPage(page: OneClientConfigPage) {
+        if (!DuskMenu.present) return openReturning { OneConfigUI.open(page) }
+        val host = ClientPlatform.currentScreen()?.takeUnless { OneConfigUI.isOneConfigScreen(it) }
+        ClientPlatform.setScreen(DuskMenuScreen(host, "CLIENT:" + page.configId))
+    }
 
     fun openSettingsReturning() = openReturning { OneConfigUI.open() }
 
