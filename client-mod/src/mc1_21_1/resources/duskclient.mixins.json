@@ -3,6 +3,8 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "lag.RenderSystemPollAccessor",
+    "lag.LowInputLagMixin",
     "emote.EmotePoseMixin",
     "thirdperson.FancyPickMixin",
     "thirdperson.FancyMouseMixin",
