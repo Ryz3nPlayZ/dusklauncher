@@ -180,7 +180,7 @@ internal class PauseCapture(private val vanilla: PauseScreen) {
             widget.isActive,
             tooltip?.takeIf { it != text },
             spriteOf(widget),
-            slotted.glyph,
+            if (slotted.slot == PauseSlot.MORE) glyphFor(text) else slotted.glyph,
             slotted.slot == PauseSlot.MORE && isModMenu(widget, handler),
             slotted.slot == PauseSlot.QUIT && (widget.message.contents as? TranslatableContents)?.key !in VANILLA_QUIT_KEYS,
         ) { WidgetPress.press(widget) }
@@ -244,6 +244,7 @@ internal class PauseCapture(private val vanilla: PauseScreen) {
                     PauseSlot.ADVANCEMENTS -> "star"
                     PauseSlot.STATS -> "align"
                     PauseSlot.QUIT -> GLYPH_LEAVE
+                    PauseSlot.MORE -> glyphFor(PauseText.plain(button.message))
                     else -> GLYPH_ROW
                 },
                 relabelled = slot == PauseSlot.QUIT && VANILLA_QUIT_KEYS.none { I18n.translate(it) == button.message },
@@ -264,6 +265,31 @@ internal class PauseCapture(private val vanilla: PauseScreen) {
         const val GROUP_SERVER = "Server"
         const val GROUP_OTHER = "Other"
         const val GLYPH_ROW = "dots-grid"
+
+        // mod buttons bring no icon of their own: pick one from the words in the label
+        private val LABEL_GLYPHS = listOf(
+            listOf("friend", "social", "party", "chat") to "assets/polyplus/mainmenu/users-01.svg",
+            listOf("quest", "achiev", "advancement") to "star-filled",
+            listOf("style", "theme", "cosmetic", "wardrobe", "skin", "cape") to "paintbrush",
+            listOf("vanilla", "pause") to "assets/polyplus/mainmenu/pause-circle.svg",
+            listOf("pack", "resource") to "assets/polyplus/mainmenu/package-01.svg",
+            listOf("keybind", "control", "key") to "keyboard",
+            listOf("hud", "layout") to "hud",
+            listOf("map", "waypoint", "server link", "website", "wiki") to "assets/polyplus/mainmenu/globe-01.svg",
+            listOf("screenshot", "media", "image", "gallery") to "assets/polyplus/mainmenu/image-01.svg",
+            listOf("replay", "record", "clip") to "assets/polyplus/mainmenu/video-recorder.svg",
+            listOf("music", "sound", "audio", "voice") to "assets/polyplus/mainmenu/headphones-02.svg",
+            listOf("stat") to "clipboard",
+            listOf("perform", "fps") to "lightning-01",
+            listOf("feedback", "bug", "report") to "assets/polyplus/mainmenu/alert-triangle.svg",
+            listOf("discord") to "assets/polyplus/mainmenu/discord.svg",
+            listOf("mod", "config", "setting", "option") to "settings",
+        )
+
+        fun glyphFor(label: String): String {
+            val words = label.lowercase()
+            return LABEL_GLYPHS.firstOrNull { (keys, _) -> keys.any { it in words } }?.second ?: "assets/polyplus/mainmenu/package-01.svg"
+        }
         const val GLYPH_WORLD = "assets/polyplus/mainmenu/globe-01.svg"
         const val GLYPH_LEAVE = "assets/polyplus/mainmenu/log-out-04.svg"
         const val UNNAMED = "Mod button"

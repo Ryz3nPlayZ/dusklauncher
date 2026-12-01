@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -327,6 +329,15 @@ private fun ModuleGrid(screen: DuskMenuScreen) {
     if (query.isNotBlank()) EscapeCloses { screen.query = "" }
     val groups = remember(screen.entry, query) { groups(screen.entry, query) }
     val count = groups.sumOf { it.ids.size }
+    // the menu opens ready to type: Enter toggles the first hit
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    val toggleFirst: () -> Unit = {
+        groups.firstNotNullOfOrNull { it.ids.firstOrNull() }?.takeIf { query.isNotBlank() && !DuskMenu.blocked(it) }?.let { id ->
+            DuskMenu.setEnabled(id, !DuskMenu.enabled(id))
+            screen.revision++
+        }
+    }
     val heading = if (query.isNotBlank()) "Search" else when (screen.entry) {
         "ALL" -> "All modules"
         "NEW" -> "New"
@@ -347,7 +358,10 @@ private fun ModuleGrid(screen: DuskMenuScreen) {
                 maxLines = 1,
                 softWrap = false,
             )
-            SearchField(query, { screen.query = it.take(MAX_QUERY) }, Modifier.width(240.dp), placeholder = "Search modules", size = ControlSize.Regular)
+            SearchField(
+                query, { screen.query = it.take(MAX_QUERY) }, Modifier.width(240.dp),
+                placeholder = "Search modules", onSubmit = toggleFirst, size = ControlSize.Regular, focusRequester = focus,
+            )
             CloseButton(screen)
         }
         if (count == 0) {

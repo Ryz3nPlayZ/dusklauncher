@@ -186,7 +186,8 @@ internal object OneClientConfigs {
 
     private fun owned(tree: Tree): Boolean {
         val id = tree.id ?: return false
-        if (id == DUSK) return true
+        // Dusk's modules live in the Dusk window, reached from the "Dusk Client" entry
+        if (id == DUSK) return false
         if (id != MAIN && !id.startsWith(PREFIX)) return false
         if (tree.title == null) return false
         return tree.getMetadata<Any?>("hidden").let { it == null || it == false }

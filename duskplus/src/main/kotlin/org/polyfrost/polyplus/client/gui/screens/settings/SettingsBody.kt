@@ -81,6 +81,8 @@ import org.polyfrost.oneconfig.api.ui.v1.components.selectableRow
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
 import org.polyfrost.oneconfig.internal.ui.components.wheelScrollDp
 import org.polyfrost.polyplus.client.utils.ClientPlatform
+import org.polyfrost.polyplus.client.dusk.DuskMenu
+import org.polyfrost.polyplus.client.gui.screens.dusk.DuskMenuScreen
 import org.polyfrost.polyplus.client.gui.PolyPlusOneConfigIntegration
 import org.polyfrost.polyplus.client.gui.SOCIAL_ASSETS
 import org.polyfrost.polyplus.client.gui.screens.worldoptions.WorldOptions
@@ -280,14 +282,25 @@ private fun builtInEntries(): List<SettingsEntry> {
 }
 
 private fun trailingEntries(): List<SettingsEntry> = listOf(
-    SettingsEntry(
-        "oneclient:mods",
-        "Mods",
-        "dots-grid",
-        SettingsOwner.OneClient,
-        SettingsGroup.OneClient,
-        external = { host -> SettingsMemory.returnOnClose(host) { PolyPlusOneConfigIntegration.openMods() } },
-    ),
+    if (DuskMenu.present) {
+        SettingsEntry(
+            "oneclient:mods",
+            "Dusk Client",
+            "assets/polyplus/brand/oneclient.svg",
+            SettingsOwner.OneClient,
+            SettingsGroup.OneClient,
+            external = { host -> ClientPlatform.setScreen(DuskMenuScreen(host)) },
+        )
+    } else {
+        SettingsEntry(
+            "oneclient:mods",
+            "Mods",
+            "dots-grid",
+            SettingsOwner.OneClient,
+            SettingsGroup.OneClient,
+            external = { host -> SettingsMemory.returnOnClose(host) { PolyPlusOneConfigIntegration.openMods() } },
+        )
+    },
     SettingsEntry(
         "oneclient:more-from-mods",
         SettingsCategory.Mods.label,
