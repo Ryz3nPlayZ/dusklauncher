@@ -3,6 +3,12 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "legacy.LegacyUseMixin",
+    "legacy.LegacyParticleMixin",
+    "legacy.LegacyFirstPersonMixin",
+    "legacy.LegacyCrouchMixin",
+    "legacy.LegacyCameraMixin",
+    "legacy.LegacyArmPoseMixin",
     "lag.RenderSystemPollAccessor",
     "lag.LowInputLagMixin",
     "emote.EmotePoseMixin",

@@ -48,6 +48,3 @@ java/dev/dusk/client/mixin/styles/CrystalSeeThroughMixin.java
 java/dev/dusk/client/render/WorldScale.java
 java/dev/dusk/client/mixin/scale/**
 
-# Legacy Combat starts at 1.21.11; this layer carries a LegacyBlock stub
-java/dev/dusk/client/mixin/legacy/**
-
