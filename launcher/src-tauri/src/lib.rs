@@ -203,6 +203,9 @@ pub fn run() {
             cosmetics::get_loadout,
             cosmetics::set_loadout,
             cosmetics::get_inventory,
+            cosmetics::list_catalog,
+            cosmetics::read_catalog_geometry,
+            cosmetics::read_catalog_texture,
             // dusk service (wallet / store)
             dusk::get_store,
             dusk::get_wallet,

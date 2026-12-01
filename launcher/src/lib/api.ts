@@ -163,6 +163,24 @@ export interface AccessoryModelJson {
  *  `settings` object (docs/COSMETICS.md §1.3). */
 export type Loadout = Record<string, number | number[] | Record<string, unknown>>;
 
+/** One wearable from an instance's Essential-format catalog (what Dusk+
+ *  wears from `loadout.models`). `variants` are look folder names. */
+export interface CatalogItem {
+  slot: string;
+  key: string;
+  name: string;
+  tier: string;
+  categories: string[];
+  variants: string[];
+  alex: boolean;
+  exclusive: string[];
+}
+
+export interface ModelCatalog {
+  instance: string | null;
+  items: CatalogItem[];
+}
+
 /** What the account owns (registry ids); the store buys into it, the
  *  wardrobe lists it. Whatever the loadout wears is always included. */
 export interface Inventory {
@@ -1656,6 +1674,7 @@ export async function invoke<T>(cmd: string, args?: Record<string, unknown>): Pr
     return JSON.parse(atob((await previewFile(`accessories/${Number(args?.id)}/model.json`)).split(',')[1])) as T;
   }
   if (cmd === 'get_loadout') return structuredClone(previewLoadout) as T;
+  if (cmd === 'list_catalog') return { instance: null, items: [] } as T;
   if (cmd === 'get_inventory') return { owned: [...previewOwned].sort((a, b) => a - b) } as T;
   if (cmd === 'get_store') return (await previewStore()) as T;
   if (cmd === 'get_wallet') {
@@ -2395,6 +2414,11 @@ export const api = {
     invoke<string>('read_cosmetic_texture', { kind, id }),
   readCosmeticModel: (id: number) => invoke<AccessoryModelJson>('read_cosmetic_model', { id }),
   getLoadout: () => invoke<Loadout>('get_loadout'),
+  listCatalog: () => invoke<ModelCatalog>('list_catalog'),
+  readCatalogGeometry: (slot: string, key: string, alex: boolean) =>
+    invoke<unknown>('read_catalog_geometry', { slot, key, alex }),
+  readCatalogTexture: (slot: string, key: string, variant: string | null) =>
+    invoke<string>('read_catalog_texture', { slot, key, variant }),
   setLoadout: (loadout: Loadout) => invoke<Loadout>('set_loadout', { loadout }),
   getInventory: () => invoke<Inventory>('get_inventory'),
   /** the Dusk store: catalog with prices, this account's coins and inventory */

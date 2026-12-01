@@ -8,6 +8,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -76,11 +79,10 @@ import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewSource
 import org.polyfrost.polyplus.client.gui.preview.PreviewRotation
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
 
-// The wardrobe's Cosmetics and Emotes tabs: a slot rail ordered head to toe, a preview that frames the
-// chosen slot, and a drawer with that slot's items. PolyPlus types and the local catalog's types share
+// The wardrobe's Cosmetics and Emotes tabs: a big preview on the left that tries on whatever is hovered,
+// and on the right one search over every slot, slot chips with counts, and the item grid. PolyPlus types and the local catalog's types share
 // one rail, so a Dusk+ glove and a catalog arm piece sit in the same "Arms" row.
 
-private val RAIL_WIDTH = 212.dp
 private val DRAWER_WIDTH = 340.dp
 private val WARN = Color(0xFFF5C451)
 private const val TURN_STEP_DEG = 45f
@@ -131,12 +133,14 @@ private sealed interface RackEntry {
     val name: String
     val worn: Boolean
     val tag: String
+    val slot: RackSlot?
 
     class Item(val item: CosmeticUiItem) : RackEntry {
         override val key = item.rackKey()
         override val name = item.name
         override val worn = item.equipped
         override val tag = if (item.isLocal()) "Catalog" else "Dusk+"
+        override val slot = RackSlot.of(item.type)
     }
 
     class Mojang(val cape: MojangCape) : RackEntry {
@@ -144,6 +148,7 @@ private sealed interface RackEntry {
         override val name = cape.name
         override val worn = cape.active
         override val tag = "Minecraft"
+        override val slot = RackSlot.Cape
     }
 }
 
@@ -200,7 +205,7 @@ internal fun WardrobeRack(
         }.filterValues { it.isNotEmpty() }
     }
     var slot by remember { mutableStateOf<RackSlot?>(null) }
-    val shownSlot = slot?.takeIf { it in bySlot } ?: bySlot.keys.firstOrNull()
+    val shownSlot = slot?.takeIf { it in bySlot } // null shows every slot
     var selectedKey by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
     var pending by remember { mutableStateOf<PendingWear?>(null) }
@@ -240,103 +245,47 @@ internal fun WardrobeRack(
     }
 
     val rotation = remember { PreviewRotation(FRONT_YAW_DEG) }
+    val all = remember(bySlot) { bySlot.values.flatten() }
+    var hoverKey by remember { mutableStateOf<String?>(null) }
+    val tryEntry = all.firstOrNull { it.key == (hoverKey ?: selectedKey) }
+    val tryItem = (tryEntry as? RackEntry.Item)?.item
+    // hovering or picking a tile puts it on the preview before it is worn
+    val tryOn = rememberSelectionPreview(tryItem, tryItem?.let { selectedVariantId(it, variantPicks) }, (tryEntry as? RackEntry.Mojang)?.cape)
+    val framingSlot = tryEntry?.slot ?: shownSlot
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!polyPlusAvailable) {
             ConsentNote("Dusk+ cosmetics need online services. Catalog items and Minecraft capes work without them.", onConsent)
         }
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SlotRail(bySlot, shownSlot, { slot = it; selectedKey = null }, Modifier.width(RAIL_WIDTH).fillMaxHeight())
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(0.42f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 PreviewStage(
                     rotation = rotation,
-                    framing = shownSlot?.previewFraming ?: FULL_FRAMING,
-                    title = shownSlot?.label,
+                    framing = framingSlot?.previewFraming ?: FULL_FRAMING,
+                    title = tryEntry?.name ?: shownSlot?.label,
                     status = status,
+                    source = tryOn?.source ?: PlayerPreviewSource.LocalLive,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                 )
                 WearingStrip(items, capes, note, onTakeOff = ::takeOff, onStatus = onStatus)
             }
-            SlotDrawer(
+            ItemBrowser(
+                bySlot = bySlot,
+                all = all,
                 slot = shownSlot,
-                entries = shownSlot?.let { bySlot[it] }.orEmpty(),
+                onSlot = { slot = it; selectedKey = null },
                 selectedKey = selectedKey,
                 variantPicks = variantPicks,
                 coverFor = coverFor,
                 onSelect = { selectedKey = it.key },
+                onHover = { key, on -> if (on) hoverKey = key else if (hoverKey == key) hoverKey = null },
                 onWear = ::wear,
                 onTakeOff = ::takeOff,
                 onSelectVariant = onSelectVariant,
                 onStatus = onStatus,
                 aura = AuraControls(auraColor, onPreviewAuraColor, onSelectAuraColor),
-                modifier = Modifier.width(DRAWER_WIDTH).fillMaxHeight(),
+                modifier = Modifier.weight(0.58f).fillMaxHeight(),
             )
         }
-    }
-}
-
-@Composable
-private fun SlotRail(bySlot: Map<RackSlot, List<RackEntry>>, selected: RackSlot?, onSelect: (RackSlot) -> Unit, modifier: Modifier) {
-    val theme = OneConfigTheme.current
-    Column(
-        modifier.themedSurface(SurfaceKind.Card, OneConfigTheme.shape(12.dp), glass = false)
-            .verticalScroll(rememberScrollState())
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        if (bySlot.isEmpty()) {
-            Text(
-                "Nothing to wear yet. Items you own and catalog items show up here.",
-                Modifier.padding(8.dp),
-                color = theme.textColorSecondary,
-                style = theme.typography.small,
-            )
-        }
-        for (group in RackGroup.entries) {
-            val slots = bySlot.keys.filter { it.group == group }
-            if (slots.isEmpty()) continue
-            Text(
-                group.label.uppercase(),
-                Modifier.padding(start = 8.dp, top = 10.dp, bottom = 4.dp),
-                color = theme.textColorSecondary,
-                style = theme.typography.caption.copy(fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp),
-            )
-            for (slot in slots) {
-                val entries = bySlot.getValue(slot)
-                val worn = entries.filter { it.worn }
-                RailRow(slot, worn.joinToString { it.name }.ifEmpty { null }, entries.size, slot == selected) { onSelect(slot) }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RailRow(slot: RackSlot, wornName: String?, count: Int, selected: Boolean, onClick: () -> Unit) {
-    val theme = OneConfigTheme.current
-    val shape = OneConfigTheme.shape(8.dp)
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(shape)
-            .then(if (selected) Modifier.themedSurface(SurfaceKind.Field, shape, glass = false) else Modifier)
-            .oneConfigClickable(slot.label, onClick, role = A11yRole.Tab, selected = selected, shape = shape, sound = null)
-            .padding(horizontal = 8.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box(
-            Modifier.size(width = 3.dp, height = 26.dp).clip(OneConfigTheme.shape(2.dp))
-                .background(if (selected) OneConfigTheme.accent else Color.Transparent),
-        )
-        Column(Modifier.weight(1f).graphicsLayer { alpha = if (wornName == null && !selected) 0.62f else 1f }) {
-            Text(slot.label, color = theme.textColor, style = theme.typography.small.copy(fontWeight = FontWeight.Medium), maxLines = 1)
-            Text(
-                wornName ?: "Nothing worn",
-                color = if (wornName != null) theme.textColorSecondary else theme.textColorSecondary.copy(alpha = 0.7f),
-                style = theme.typography.caption,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Text("$count", color = theme.textColorSecondary, style = theme.typography.caption)
     }
 }
 
@@ -347,6 +296,7 @@ private fun PreviewStage(
     title: String?,
     status: String?,
     modifier: Modifier,
+    source: PlayerPreviewSource = PlayerPreviewSource.LocalLive,
     hint: String = "Drag to turn, scroll to zoom",
 ) {
     val theme = OneConfigTheme.current
@@ -382,7 +332,7 @@ private fun PreviewStage(
     ) {
         PlayerPreview(
             Modifier.fillMaxSize(),
-            source = PlayerPreviewSource.LocalLive,
+            source = source,
             autoSpin = false,
             modelScale = scale,
             verticalAnchor = anchor,
@@ -428,13 +378,16 @@ private suspend fun turnTo(rotation: PreviewRotation, target: Float, resetPitch:
 }
 
 @Composable
-private fun SlotDrawer(
+private fun ItemBrowser(
+    bySlot: Map<RackSlot, List<RackEntry>>,
+    all: List<RackEntry>,
     slot: RackSlot?,
-    entries: List<RackEntry>,
+    onSlot: (RackSlot?) -> Unit,
     selectedKey: String?,
     variantPicks: Map<Int, Int>,
     coverFor: (CosmeticUiItem) -> Int?,
     onSelect: (RackEntry) -> Unit,
+    onHover: (String, Boolean) -> Unit,
     onWear: (CosmeticUiItem) -> Unit,
     onTakeOff: (CosmeticUiItem) -> Unit,
     onSelectVariant: (Int, Int) -> Unit,
@@ -443,57 +396,55 @@ private fun SlotDrawer(
     modifier: Modifier,
 ) {
     val theme = OneConfigTheme.current
-    var query by remember(slot) { mutableStateOf("") }
-    val shown = remember(entries, query) {
+    var query by remember { mutableStateOf("") }
+    val pool = slot?.let { bySlot[it] } ?: all
+    val shown = remember(pool, query) {
         val q = query.trim()
-        if (q.isEmpty()) entries else entries.filter { it.name.contains(q, ignoreCase = true) }
+        if (q.isEmpty()) pool else pool.filter { it.name.contains(q, ignoreCase = true) || it.slot?.label?.contains(q, ignoreCase = true) == true }
     }
-    val selected = entries.firstOrNull { it.key == selectedKey }
+    val selected = all.firstOrNull { it.key == selectedKey }
     Column(
         modifier.themedSurface(SurfaceKind.Card, OneConfigTheme.shape(12.dp), glass = false).padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                slot?.label ?: "Wardrobe",
-                Modifier.weight(1f),
-                color = theme.textColor,
-                style = theme.typography.body.copy(fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-            )
-            Text("${entries.size} ${if (entries.size == 1) "item" else "items"}", color = theme.textColorSecondary, style = theme.typography.caption)
-        }
-        if (slot != null) {
-            SearchField(
-                query = query,
-                onQueryChange = { query = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = "Search ${slot.label.lowercase()}",
-                size = ControlSize.Regular,
-            )
+        SearchField(
+            query = query,
+            onQueryChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = if (slot == null) "Search ${all.size} items" else "Search ${slot.label.lowercase()}",
+            size = ControlSize.Regular,
+        )
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Chip(label = "All ${all.size}", selected = slot == null, onClick = { onSlot(null) }, size = ControlSize.Compact, sound = null)
+            for ((s, entries) in bySlot) {
+                Chip(label = "${s.label} ${entries.size}", selected = slot == s, onClick = { onSlot(s) }, size = ControlSize.Compact, sound = null)
+            }
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             if (shown.isEmpty()) {
                 Text(
-                    if (query.isBlank()) "Nothing here yet." else "Nothing in this slot matches “${query.trim()}”.",
+                    when {
+                        all.isEmpty() -> "Nothing to wear yet. Items you own and catalog items show up here."
+                        query.isBlank() -> "Nothing here yet."
+                        else -> "Nothing matches “${query.trim()}”."
+                    },
                     Modifier.align(Alignment.Center).padding(16.dp),
                     color = theme.textColorSecondary,
                     style = theme.typography.small,
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Adaptive(104.dp),
                     modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(shown, key = { it.key }) { entry ->
-                        RackTile(entry, entry.key == selectedKey, variantPicks, coverFor) {
+                        RackTile(entry, entry.key == selectedKey, slot == null, variantPicks, coverFor, { onHover(entry.key, it) }) {
                             onSelect(entry)
-                            if (!entry.worn) {
-                                when (entry) {
-                                    is RackEntry.Item -> onWear(entry.item)
-                                    is RackEntry.Mojang -> if (!MojangCapeService.busy) toggleMojangCape(entry.cape, onStatus)
-                                }
+                            when (entry) {
+                                is RackEntry.Item -> if (entry.worn) onTakeOff(entry.item) else onWear(entry.item)
+                                is RackEntry.Mojang -> if (!MojangCapeService.busy) toggleMojangCape(entry.cape, onStatus)
                             }
                         }
                     }
@@ -505,12 +456,25 @@ private fun SlotDrawer(
 }
 
 @Composable
-private fun RackTile(entry: RackEntry, selected: Boolean, variantPicks: Map<Int, Int>, coverFor: (CosmeticUiItem) -> Int?, onClick: () -> Unit) {
+private fun RackTile(
+    entry: RackEntry,
+    selected: Boolean,
+    showSlot: Boolean,
+    variantPicks: Map<Int, Int>,
+    coverFor: (CosmeticUiItem) -> Int?,
+    onHover: (Boolean) -> Unit,
+    onClick: () -> Unit,
+) {
     val theme = OneConfigTheme.current
     val shape = OneConfigTheme.shape(8.dp)
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    LaunchedEffect(hovered) { onHover(hovered) }
+    DisposableEffect(Unit) { onDispose { onHover(false) } }
     Column(
         Modifier.fillMaxWidth()
             .themedSurface(SurfaceKind.Field, shape, glass = false)
+            .hoverable(hoverSource)
             .then(
                 when {
                     entry.worn -> Modifier.border(1.dp, OneConfigTheme.accent, shape)
@@ -539,7 +503,9 @@ private fun RackTile(entry: RackEntry, selected: Boolean, variantPicks: Map<Int,
             }
         }
         Text(entry.name, color = theme.textColor, style = theme.typography.caption.copy(fontWeight = FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(entry.tag, color = theme.textColorSecondary, style = theme.typography.caption.copy(fontSize = 10.sp), maxLines = 1)
+        val looks = (entry as? RackEntry.Item)?.item?.variants?.size ?: 1
+        val sub = listOfNotNull(entry.slot?.label?.takeIf { showSlot }, entry.tag, "$looks looks".takeIf { looks > 1 }).joinToString(" · ")
+        Text(sub, color = theme.textColorSecondary, style = theme.typography.caption.copy(fontSize = 10.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

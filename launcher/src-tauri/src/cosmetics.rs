@@ -460,6 +460,154 @@ pub async fn get_inventory(state: State<'_, AppState>) -> Result<Inventory, Stri
     }
 }
 
+// ── the Essential-format catalog Dusk+ wears (`models`) ────────────────────
+
+/// One wearable from an instance's `essential/cosmetics/cosmetics/<slot>/<key>/`
+/// folder — the files Dusk+ reads in game. `variants` are the look folders,
+/// in the order the item's VARIANTS rule lists them.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogItem {
+    pub slot: String,
+    pub key: String,
+    pub name: String,
+    pub tier: String,
+    pub categories: Vec<String>,
+    pub variants: Vec<String>,
+    pub alex: bool,
+    /// slots this item can't be worn with (MUTUALLY_EXCLUSIVE rules)
+    pub exclusive: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelCatalog {
+    pub instance: Option<String>,
+    pub items: Vec<CatalogItem>,
+}
+
+/// The selected instance first, then the most recently played, that has the
+/// catalog unpacked.
+fn catalog_root(state: &AppState) -> Option<(String, PathBuf)> {
+    let selected = state.settings.lock().unwrap().selected_profile_id.clone();
+    let store = state.profiles.lock().unwrap();
+    let mut profiles: Vec<_> = store.profiles.iter().collect();
+    profiles.sort_by_key(|p| (Some(&p.id) != selected.as_ref(), std::cmp::Reverse(p.last_played)));
+    profiles.into_iter().find_map(|p| {
+        let dir = p.dirs(&state.data_dir).root.join("essential/cosmetics/cosmetics");
+        dir.is_dir().then(|| (p.name.clone(), dir))
+    })
+}
+
+/// `root/<parts…>`, refusing anything that would leave `root`.
+fn catalog_file(root: &Path, parts: &[&str]) -> Result<PathBuf, String> {
+    if parts.iter().any(|p| p.is_empty() || p.contains(['/', '\\']) || p.contains("..")) {
+        return Err("bad catalog path".into());
+    }
+    let path = parts.iter().fold(root.to_path_buf(), |acc, p| acc.join(p));
+    let canon = path.canonicalize().map_err(|e| e.to_string())?;
+    let base = root.canonicalize().map_err(|e| e.to_string())?;
+    if !canon.starts_with(&base) {
+        return Err("bad catalog path".into());
+    }
+    Ok(canon)
+}
+
+fn read_json(path: &Path) -> Option<Value> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
+}
+
+fn catalog_item(slot: &str, key: &str, dir: &Path) -> Option<CatalogItem> {
+    let geo = read_json(&dir.join(format!("{key}.geometry.steve.json")))?;
+    let has_cube = geo["minecraft:geometry"][0]["bones"]
+        .as_array()
+        .is_some_and(|bones| bones.iter().any(|b| b["cubes"].as_array().is_some_and(|c| !c.is_empty())));
+    if !has_cube {
+        return None;
+    }
+    let meta = read_json(&dir.join(format!("{key}.cosmetic-metadata.json"))).unwrap_or(Value::Null);
+    let rules = read_json(&dir.join(format!("{key}.settings.json"))).unwrap_or(Value::Null);
+    let rules: Vec<&Value> = rules.as_array().map(|a| a.iter().filter(|r| r["enabled"] != false).collect()).unwrap_or_default();
+    let rule = |ty: &'static str| rules.iter().filter(move |r| r["type"] == ty).copied();
+
+    let mut variants: Vec<String> = std::fs::read_dir(dir.join("variants"))
+        .map(|rd| rd.flatten().filter(|e| e.path().join("texture.png").is_file()).filter_map(|e| e.file_name().into_string().ok()).collect())
+        .unwrap_or_default();
+    if variants.is_empty() && !dir.join(format!("{key}.texture.png")).is_file() {
+        return None;
+    }
+    let order: Vec<String> = rule("VARIANTS")
+        .flat_map(|r| r["data"]["variants"].as_array().cloned().unwrap_or_default())
+        .filter_map(|v| v["name"].as_str().map(str::to_owned))
+        .collect();
+    variants.sort_by_key(|v| (order.iter().position(|o| o == v).unwrap_or(usize::MAX), v.clone()));
+
+    Some(CatalogItem {
+        slot: slot.to_owned(),
+        key: key.to_owned(),
+        name: meta["display_name"]["en_us"].as_str().unwrap_or(key).to_owned(),
+        tier: meta["tier"].as_str().unwrap_or("COMMON").to_owned(),
+        categories: meta["categories"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default(),
+        variants,
+        alex: dir.join(format!("{key}.geometry.alex.json")).is_file(),
+        exclusive: rule("MUTUALLY_EXCLUSIVE")
+            .flat_map(|r| r["data"]["slots"].as_array().cloned().unwrap_or_default())
+            .filter_map(|s| s.as_str().map(str::to_owned))
+            .collect(),
+    })
+}
+
+/// Everything Dusk+ can wear, read from the first instance that has the
+/// catalog. Items with no cubes and the `icon` slot are left out, as in game.
+#[tauri::command(async)]
+pub fn list_catalog(state: State<'_, AppState>) -> Result<ModelCatalog, String> {
+    let Some((instance, root)) = catalog_root(&state) else {
+        return Ok(ModelCatalog { instance: None, items: vec![] });
+    };
+    let mut items = Vec::new();
+    for slot in std::fs::read_dir(&root).map_err(|e| e.to_string())?.flatten() {
+        let Ok(slot_name) = slot.file_name().into_string() else { continue };
+        if slot_name == "icon" || !slot.path().is_dir() {
+            continue;
+        }
+        for item in std::fs::read_dir(slot.path()).into_iter().flatten().flatten() {
+            if let Ok(key) = item.file_name().into_string() {
+                items.extend(catalog_item(&slot_name, &key, &item.path()));
+            }
+        }
+    }
+    items.sort_by(|a, b| (&a.slot, &a.name).cmp(&(&b.slot, &b.name)));
+    Ok(ModelCatalog { instance: Some(instance), items })
+}
+
+/// An item's Bedrock geometry (`alex` falls back to steve when there is none).
+#[tauri::command(async)]
+pub fn read_catalog_geometry(state: State<'_, AppState>, slot: String, key: String, alex: bool) -> Result<Value, String> {
+    let (_, root) = catalog_root(&state).ok_or("no instance has the catalog")?;
+    let alex_file = format!("{key}.geometry.alex.json");
+    let steve_file = format!("{key}.geometry.steve.json");
+    let path = if alex { catalog_file(&root, &[&slot, &key, &alex_file]).ok() } else { None };
+    let path = match path {
+        Some(p) => p,
+        None => catalog_file(&root, &[&slot, &key, &steve_file])?,
+    };
+    read_json(&path).ok_or_else(|| "unreadable geometry".into())
+}
+
+/// A look's texture as a PNG data URL (no `variant`: the item's single texture).
+#[tauri::command(async)]
+pub fn read_catalog_texture(state: State<'_, AppState>, slot: String, key: String, variant: Option<String>) -> Result<String, String> {
+    use base64::Engine;
+    let (_, root) = catalog_root(&state).ok_or("no instance has the catalog")?;
+    let single = format!("{key}.texture.png");
+    let path = match &variant {
+        Some(v) => catalog_file(&root, &[&slot, &key, "variants", v, "texture.png"])?,
+        None => catalog_file(&root, &[&slot, &key, &single])?,
+    };
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    Ok(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -588,6 +736,20 @@ mod tests {
         assert_eq!(doc["backgroundPath"], "/x.png");
         assert_eq!(doc["cosmetics"]["showOthers"], false);
         assert_eq!(doc["cosmetics"]["loadout"]["cape"], 3);
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn catalog_paths_stay_inside_the_catalog() {
+        let tmp = std::env::temp_dir().join(format!("dusk-catalog-{}", std::process::id()));
+        std::fs::create_dir_all(tmp.join("root/hat/cap")).unwrap();
+        std::fs::write(tmp.join("root/hat/cap/cap.texture.png"), b"x").unwrap();
+        std::fs::write(tmp.join("secret.png"), b"x").unwrap();
+        let root = tmp.join("root");
+        assert!(catalog_file(&root, &["hat", "cap", "cap.texture.png"]).is_ok());
+        assert!(catalog_file(&root, &["..", "secret.png"]).is_err());
+        assert!(catalog_file(&root, &["hat/../..", "secret.png"]).is_err());
+        assert!(catalog_file(&root, &["", "secret.png"]).is_err());
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }

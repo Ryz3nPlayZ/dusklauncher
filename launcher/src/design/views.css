@@ -2920,6 +2920,72 @@
   min-width: 0;
 }
 
+/* WARDROBE: the catalog Dusk+ wears — worn chips under the viewer, then
+   search + slot chips, a denser grid and the selected item's looks */
+.catalog__wearing {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(8 * var(--u));
+  max-height: calc(120 * var(--u));
+  overflow-y: auto;
+}
+.catalog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+.catalog__filters {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-sm);
+}
+.catalog__chips {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: calc(8 * var(--u));
+}
+.catalog__chip {
+  border: 0;
+  cursor: pointer;
+}
+.catalog__chip:hover {
+  color: var(--text-1);
+}
+.catalog__chip.is-active {
+  background: rgb(var(--tint-rgb) / 0.16);
+  color: var(--text-1);
+}
+.catalog__grid {
+  grid-template-columns: repeat(auto-fill, minmax(calc(260 * var(--u)), 1fr));
+}
+.catalog__glyph {
+  font-family: var(--font-body);
+  font-size: calc(44 * var(--t));
+  font-weight: 700;
+  color: var(--text-3);
+}
+.catalog__meta {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+.catalog__dots {
+  display: flex;
+  gap: 3px;
+}
+.catalog__dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
 /* the gallery: four columns of 45:50 tiles */
 .skin-grid {
   flex: 1;

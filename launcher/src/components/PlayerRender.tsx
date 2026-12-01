@@ -15,6 +15,7 @@ import type * as SV from 'skinview3d';
 import type * as THREE from 'three';
 import steveSkin from '../assets/skins/steve.png';
 import { accessoryFrames, bakeAccessory, canvasTexture, partFor } from '../lib/accessoryMesh';
+import { buildCatalogModel, type CatalogView } from '../lib/catalogMesh';
 import type { AccessoryEntry, AccessoryModelJson, SkinModel } from '../lib/api';
 
 /** everything the viewer needs to draw one accessory */
@@ -88,6 +89,8 @@ interface Props {
   ears?: string | null;
   /** model accessories worn on the body parts (docs/COSMETICS.md §5) */
   accessories?: AccessoryView[];
+  /** Essential-format catalog items (Dusk+ `models`), already in the arm width's geometry */
+  catalog?: CatalogView[];
   /** arm width; 'auto' infers it from the PNG the way the game does */
   model?: SkinModel | 'auto';
   pose?: Pose;
@@ -114,6 +117,7 @@ export default function PlayerRender({
   capeFrameMs = 100,
   ears,
   accessories,
+  catalog,
   model = 'auto',
   pose = 'IDLE',
   zoom = 0.85,
@@ -280,6 +284,56 @@ export default function PlayerRender({
       }
     };
   }, [accessories, ready, skinLoaded]);
+
+  // catalog items: one container per joint. Kept per view object and
+  // diffed, so hovering a tile adds or drops one item without the worn ones
+  // blinking while the rest reload.
+  const catalogRef = useRef(new Map<CatalogView, (() => void) | null>());
+  useEffect(() => {
+    const live = catalogRef.current;
+    return () => {
+      live.forEach((drop) => drop?.());
+      live.clear();
+    };
+  }, [ready]);
+  useEffect(() => {
+    const viewer = viewerRef.current;
+    const three = threeRef.current;
+    if (!viewer || viewer.disposed || !three) return;
+    const live = catalogRef.current;
+    const want = new Set(catalog ?? []);
+    for (const [view, drop] of live) {
+      if (!want.has(view)) {
+        drop?.();
+        live.delete(view);
+        still();
+      }
+    }
+    const skinObj = viewer.playerObject.skin as unknown as Record<string, THREE.Object3D>;
+    for (const view of want) {
+      if (live.has(view)) continue;
+      live.set(view, null); // loading
+      buildCatalogModel(three, view)
+        .then((model) => {
+          // dropped (or already built again) while this one loaded
+          if (live.get(view) !== null || viewer.disposed) return model.dispose();
+          const parts = model.parts.map(({ part, object }) => {
+            const parent = part === 'root' ? viewer.playerObject.skin : skinObj[part];
+            parent.add(object);
+            return { parent, object };
+          });
+          live.set(view, () => {
+            parts.forEach(({ parent, object }) => parent.remove(object));
+            model.dispose();
+          });
+          still();
+        })
+        .catch((e) => {
+          live.delete(view);
+          console.error('catalog item load failed', e);
+        });
+    }
+  }, [catalog, ready]);
 
   // hit-testing: cast a ray from the pointer through the camera at the
   // player mesh, so hover / click answer for the figure and nothing else

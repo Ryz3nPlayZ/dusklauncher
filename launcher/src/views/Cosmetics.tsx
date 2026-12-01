@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessorySwatch from '../components/AccessorySwatch';
 import PlayerRender, { POSES, type AccessoryView, type Pose } from '../components/PlayerRender';
 import SkinSnapshot, { CapeSnapshot } from '../components/SkinSnapshot';
 import Outfits from '../components/Outfits';
+import PixelGlyph from '../components/px/PixelGlyph';
 import { NavCell, NavLabel, PxBox, PxButton, TT } from '../components/px/Px';
+import type { CatalogView } from '../lib/catalogMesh';
 import {
   api,
   isTauri,
@@ -12,6 +14,8 @@ import {
   type AccessoryModelJson,
   type AccountCape,
   type CapeEntry,
+  type CatalogItem,
+  type ModelCatalog,
   type Loadout,
   type Skin,
   type SkinModel,
@@ -25,7 +29,7 @@ const equippedAccessories = (l: Loadout | null): number[] =>
   Array.isArray(l?.accessories) ? l.accessories.filter((v): v is number => typeof v === 'number') : [];
 const sameIds = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-type Tab = 'SKINS' | 'CAPES' | 'ACCESSORIES' | 'OUTFITS';
+type Tab = 'SKINS' | 'CAPES' | 'ACCESSORIES' | 'OUTFITS' | 'WARDROBE';
 
 export default function Cosmetics({
   account,
@@ -301,12 +305,23 @@ export default function Cosmetics({
           <NavCell label="CAPES" active={tab === 'CAPES'} onClick={() => setTab('CAPES')} />
           <NavCell label="ACCESSORIES" active={tab === 'ACCESSORIES'} onClick={() => setTab('ACCESSORIES')} />
           <NavCell label="OUTFITS" active={tab === 'OUTFITS'} onClick={() => setTab('OUTFITS')} />
+          <NavCell label="WARDROBE" active={tab === 'WARDROBE'} onClick={() => setTab('WARDROBE')} />
           <div className="win__fill" />
           <NavLabel keep label={current ? current.name : 'No skin selected'} />
         </div>
 
         <div className="win__body">
-          {tab !== 'SKINS' ? (
+          {tab === 'WARDROBE' ? (
+            <CatalogWardrobe
+              skin={current ? data[current.name] : null}
+              model={modelOf(current ?? undefined)}
+              pose={pose}
+              onPose={onPose}
+              loadout={loadout}
+              loadoutNote={capeNote}
+              onSaved={setLoadout}
+            />
+          ) : tab !== 'SKINS' ? (
             <div className="wardrobe">
               {/* the viewer column: the account's skin wearing the picked look */}
               <PxBox family="panel" className="viewer">
@@ -767,5 +782,324 @@ function GetMoreTile({ onClick }: { onClick: () => void }) {
         </TT>
       </span>
     </PxButton>
+  );
+}
+
+/* ── WARDROBE: the Essential-format catalog Dusk+ wears ─────────────────
+   What is worn lives in `loadout.models`, the way Dusk+ writes it
+   (LocalCatalogFiles.toLoadout): SLOT → ITEM_KEY, and the look as
+   `variant:ITEM_KEY` → its label. Entries this view doesn't know (marker
+   slots, items another instance has) are kept as they are. */
+
+type Models = Record<string, unknown>;
+
+const SLOT_NAMES: Record<string, string> = {
+  accessory: 'Accessories', cape: 'Capes', effect: 'Effects', full_body: 'Full body', hat: 'Hats',
+  head: 'Hair', pet: 'Pets', top: 'Tops',
+};
+const slotName = (slot: string) => SLOT_NAMES[slot] ?? slot.charAt(0).toUpperCase() + slot.slice(1).replace(/_/g, ' ');
+const TIER_TONE: Record<string, 'dim' | 'green' | 'blue' | 'purple' | 'yellow'> = {
+  COMMON: 'dim', UNCOMMON: 'green', RARE: 'blue', EPIC: 'purple', LEGENDARY: 'yellow',
+};
+/** a look folder's label, as Dusk+ shows and stores it ("dark_blue" → "Dark blue") */
+const lookLabel = (folder: string) => {
+  const t = folder.replace(/_/g, ' ').trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+const modelsOf = (l: Loadout | null): Models =>
+  l?.models && typeof l.models === 'object' && !Array.isArray(l.models) ? { ...(l.models as Models) } : {};
+/** the entry in `models` matching `name`, whatever its case */
+const keyIn = (m: Models, name: string) => Object.keys(m).find((k) => k.toUpperCase() === name.toUpperCase());
+/** take off whatever `slot` wears, with its look */
+function dropSlot(m: Models, slot: string) {
+  const k = keyIn(m, slot);
+  if (!k) return;
+  const v = m[k];
+  delete m[k];
+  const look = typeof v === 'string' ? keyIn(m, `variant:${v}`) : undefined;
+  if (look) delete m[look];
+}
+
+function CatalogWardrobe({
+  skin,
+  model,
+  pose,
+  onPose,
+  loadout,
+  loadoutNote,
+  onSaved,
+}: {
+  skin: string | null;
+  model: SkinModel | undefined;
+  pose: Pose;
+  onPose: (p: Pose) => void;
+  loadout: Loadout | null;
+  loadoutNote: string | null;
+  onSaved: (l: Loadout) => void;
+}) {
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [slot, setSlot] = useState<string | null>(null);
+  const [hover, setHover] = useState<CatalogItem | null>(null);
+  const [selected, setSelected] = useState<CatalogItem | null>(null);
+  const [views, setViews] = useState<Record<string, CatalogView>>({});
+  const loading = useRef(new Set<string>());
+  const slim = model === 'slim';
+
+  useEffect(() => {
+    api.listCatalog().then(setCatalog, (e) => {
+      setCatalog({ instance: null, items: [] });
+      setNote(String(e));
+    });
+  }, []);
+
+  // what is worn: the saved models, plus edits not yet saved
+  const [models, setModels] = useState<Models>(() => modelsOf(loadout));
+  const [dirty, setDirty] = useState(false);
+  const loadoutRef = useRef(loadout);
+  loadoutRef.current = loadout;
+  const seq = useRef(0);
+  useEffect(() => {
+    if (!dirty) setModels(modelsOf(loadout));
+  }, [loadout, dirty]);
+  // saved half a second after the last change, through the same path as the
+  // other tabs (the service first, then cosmetics.json)
+  useEffect(() => {
+    if (!dirty) return;
+    const mine = seq.current;
+    const t = window.setTimeout(() => {
+      api.setLoadout({ ...(loadoutRef.current ?? {}), models }).then(
+        (saved) => {
+          onSaved(saved);
+          if (seq.current === mine) setDirty(false);
+        },
+        (e) => {
+          if (seq.current !== mine) return;
+          setNote(String(e));
+          setDirty(false);
+          setModels(modelsOf(loadoutRef.current));
+        },
+      );
+    }, 500);
+    return () => window.clearTimeout(t);
+  }, [models, dirty, onSaved]);
+
+  const items = catalog?.items ?? [];
+  /** worn catalog items with the look each wears (null: the item's only texture) */
+  const worn = useMemo(
+    () =>
+      items.flatMap((it) => {
+        const k = keyIn(models, it.slot);
+        if (!k || String(models[k]).toUpperCase() !== it.key.toUpperCase()) return [];
+        const lk = keyIn(models, `variant:${it.key}`);
+        const label = lk ? String(models[lk]) : null;
+        const variant = it.variants.find((v) => lookLabel(v) === label) ?? it.variants[0] ?? null;
+        return [{ item: it, variant }];
+      }),
+    [items, models],
+  );
+  const wornLook = (it: CatalogItem) => worn.find((w) => w.item === it);
+
+  const commit = (next: Models) => {
+    // saving without the rest of the loadout would wipe the cape and accessories
+    if (!loadout) return setNote('Your loadout hasn’t loaded, so nothing can be saved yet.');
+    setNote(null);
+    seq.current++;
+    setModels(next);
+    setDirty(true);
+  };
+  const wear = (it: CatalogItem, variant: string | null) => {
+    const next = { ...models };
+    const slotKey = it.slot.toUpperCase();
+    dropSlot(next, slotKey);
+    // what can't be worn together comes off, either way round
+    it.exclusive.forEach((s) => dropSlot(next, s));
+    worn.forEach((w) => w.item.exclusive.some((s) => s.toUpperCase() === slotKey) && dropSlot(next, w.item.slot));
+    next[slotKey] = it.key.toUpperCase();
+    if (variant) next[`variant:${it.key.toUpperCase()}`] = lookLabel(variant);
+    commit(next);
+  };
+  const takeOff = (it: CatalogItem) => {
+    const next = { ...models };
+    dropSlot(next, it.slot);
+    commit(next);
+  };
+  const click = (it: CatalogItem) => {
+    setSelected(it);
+    if (wornLook(it)) takeOff(it);
+    else wear(it, it.variants[0] ?? null);
+  };
+
+  // the viewer: everything worn, with the hovered item tried on in its slot
+  const trying = hover && !wornLook(hover) ? { item: hover, variant: hover.variants[0] ?? null } : null;
+  const shown = (trying ? [...worn.filter((w) => w.item.slot !== trying.item.slot), trying] : worn).filter(
+    (w) => w.item.slot !== 'effect', // particles only: a tile, no model
+  );
+  const viewKey = (it: CatalogItem, v: string | null) => `${it.slot}/${it.key}/${v ?? ''}/${slim && it.alex}`;
+  useEffect(() => {
+    for (const { item, variant } of shown) {
+      const k = viewKey(item, variant);
+      if (loading.current.has(k)) continue;
+      loading.current.add(k);
+      Promise.all([
+        api.readCatalogGeometry(item.slot, item.key, slim && item.alex),
+        api.readCatalogTexture(item.slot, item.key, variant),
+      ]).then(
+        ([geometry, texture]) => setViews((cur) => ({ ...cur, [k]: { key: item.key, geometry, texture } })),
+        (e) => console.error('catalog item read failed', e),
+      );
+    }
+  });
+  const catalogViews = useMemo(
+    () => shown.flatMap((w) => views[viewKey(w.item, w.variant)] ?? []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shown.map((w) => viewKey(w.item, w.variant)).join('|'), views],
+  );
+
+  const counts = useMemo(() => {
+    const c: Record<string, number> = {};
+    items.forEach((it) => (c[it.slot] = (c[it.slot] ?? 0) + 1));
+    return c;
+  }, [items]);
+  const q = query.trim().toLowerCase();
+  const visible = items.filter(
+    (it) => (!slot || it.slot === slot) && (!q || it.name.toLowerCase().includes(q) || it.key.includes(q)),
+  );
+  const selLook = selected ? wornLook(selected) : undefined;
+
+  return (
+    <div className="wardrobe">
+      <PxBox family="panel" className="viewer">
+        <div className="viewer__stage">
+          <PlayerRender
+            skin={skin}
+            model={model ?? 'auto'}
+            catalog={catalogViews}
+            pose={pose}
+            zoom={0.62}
+            interactive
+            className="viewer__canvas"
+          />
+        </div>
+        <div className="catalog__wearing">
+          {worn.length === 0 ? (
+            <span className="meta">Nothing worn</span>
+          ) : (
+            worn.map(({ item }) => (
+              <button
+                key={item.slot}
+                className="browse__chip catalog__chip"
+                title={`Take off ${item.name}`}
+                onClick={() => takeOff(item)}
+              >
+                {item.name} <span aria-hidden>×</span>
+              </button>
+            ))
+          )}
+        </div>
+      </PxBox>
+
+      <div className="win win--inner wardrobe__gallery">
+        <div className="win__bar">
+          <NavCell label={pose} onClick={() => onPose(POSES[(POSES.indexOf(pose) + 1) % POSES.length])} />
+          <div className="win__fill" />
+          <NavLabel keep label={catalog?.instance ? `From ${catalog.instance}` : 'Catalog'} />
+        </div>
+        <div className="win__body catalog">
+          <div className="catalog__filters">
+            <PxBox family="panel" height="md" className="search">
+              <PixelGlyph glyph="search" size={26} color="var(--text-3)" />
+              <input
+                className="input"
+                placeholder={`Search ${items.length} items`}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </PxBox>
+            <div className="catalog__chips">
+              {[null, ...Object.keys(counts)].map((s) => (
+                <button
+                  key={s ?? 'all'}
+                  className={`browse__chip catalog__chip${slot === s ? ' is-active' : ''}`}
+                  onClick={() => setSlot(s)}
+                >
+                  {s ? slotName(s) : 'All'} {s ? counts[s] : items.length}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="skin-grid catalog__grid scroll">
+            {visible.map((it) => {
+              const on = !!wornLook(it);
+              return (
+                <PxBox
+                  key={`${it.slot}/${it.key}`}
+                  family={on ? 'green' : selected === it ? 'accent' : 'panel'}
+                  className="skin-tile"
+                  role="checkbox"
+                  aria-checked={on}
+                  tabIndex={0}
+                  title={`${slotName(it.slot)} · ${it.tier.toLowerCase()}`}
+                  onClick={() => click(it)}
+                  onKeyDown={(e) => e.key === 'Enter' && click(it)}
+                  onMouseEnter={() => setHover(it)}
+                  onMouseLeave={() => setHover((h) => (h === it ? null : h))}
+                >
+                  <div className="skin-tile__stage catalog__glyph">
+                    {it.name
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w.charAt(0))
+                      .join('')}
+                  </div>
+                  <span className="skin-tile__name">
+                    <TT size={16} tone={on ? 'green' : 'dim'} keep>
+                      {it.name}
+                    </TT>
+                  </span>
+                  <span className="catalog__meta">
+                    <TT size={13} tone={TIER_TONE[it.tier] ?? 'dim'}>
+                      {it.tier}
+                    </TT>
+                    {it.variants.length > 1 && (
+                      <span className="catalog__dots" title={`${it.variants.length} looks`}>
+                        {it.variants.slice(0, 6).map((v) => (
+                          <i key={v} />
+                        ))}
+                      </span>
+                    )}
+                  </span>
+                </PxBox>
+              );
+            })}
+            {catalog && items.length === 0 && (
+              <span className="meta wardrobe__note" style={{ gridColumn: '1 / -1' }}>
+                No instance has the catalog yet. Start an instance with Dusk+ once and it is downloaded there.
+              </span>
+            )}
+          </div>
+
+          {selected && selected.variants.length > 1 && (
+            <div className="catalog__chips catalog__looks">
+              <span className="meta">{selected.name}:</span>
+              {selected.variants.map((v) => (
+                <button
+                  key={v}
+                  className={`browse__chip catalog__chip${selLook?.variant === v ? ' is-active' : ''}`}
+                  onClick={() => wear(selected, v)}
+                >
+                  {lookLabel(v)}
+                </button>
+              ))}
+            </div>
+          )}
+          {(note ?? (loadout ? null : loadoutNote)) && (
+            <span className="meta wardrobe__note">{note ?? loadoutNote}</span>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
