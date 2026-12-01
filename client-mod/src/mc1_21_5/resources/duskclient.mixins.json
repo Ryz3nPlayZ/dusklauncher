@@ -3,6 +3,9 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "emote.EmoteStateMixin",
+    "emote.EmotePoseMixin",
+    "emote.EmoteExtractMixin",
     "thirdperson.FancyPickMixin",
     "thirdperson.FancyMouseMixin",
     "thirdperson.FancyKeybindsMixin",

@@ -12,7 +12,7 @@ public final class Features {
     private static final Set<String> PORTED = Set.of(
             "fogcontrol", "timechanger", "weatherchanger", "damagetint", "hitbox", "nametags", "glintcolor", "itemphysics", "particles", "customskies",
             "lowfire", "nopumpkinblur", "nonightvision", "gamemodeswitcher", "itemscale", "boatmap",
-            "scoreboard", "bossbar", "tabping", "backgroundfps", "cooldowns", "chatcopy", "totemtweaks", "shieldtweaks", "colorsaturation", "fancythirdperson");
+            "scoreboard", "bossbar", "tabping", "backgroundfps", "cooldowns", "chatcopy", "totemtweaks", "shieldtweaks", "colorsaturation", "fancythirdperson", "emotes");
 
     public static boolean has(String id) {
         return PORTED.contains(id);

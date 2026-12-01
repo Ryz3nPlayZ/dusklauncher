@@ -17,3 +17,6 @@ java/dev/dusk/client/mixin/itemphysics/ItemPhysicsStateMixin.java
 resources/assets/duskclient/post_effect/color_saturation.json
 resources/assets/duskclient/shaders/post/color_saturation.fsh
 resources/assets/duskclient/shaders/post/color_saturation.json
+# Emotes on 1.21-1.21.1: no render states; EmotePoseMixin reads the entity
+java/dev/dusk/client/mixin/emote/EmoteExtractMixin.java
+java/dev/dusk/client/mixin/emote/EmoteStateMixin.java
