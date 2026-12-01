@@ -32,9 +32,6 @@ java/dev/dusk/client/render/ColorSaturationRenderer.java
 resources/assets/duskclient/post_effect/color_saturation.json
 resources/assets/duskclient/shaders/post/color_saturation.fsh
 
-# The OverflowParticles port hooks the 1.21.11+ particle extract pipeline.
-java/dev/dusk/client/mixin/particles/**
-java/dev/dusk/client/render/particles/**
 # Recording and replays hook 1.21.11+ connection/protocol classes; this layer
 # carries a stub MediaBackend instead.
 java/dev/dusk/client/media/impl/**
