@@ -19,7 +19,6 @@ resources/assets/duskclient/shaders/post/accumulation_mix.fsh
 # The BactroMod ports target the 1.21.11+ renderer (SubmitNodeCollector,
 # FogEnvironment, the permission checks); older targets keep vanilla here.
 java/dev/dusk/client/mixin/CameraOverlayMixin.java
-java/dev/dusk/client/mixin/FogMixin.java
 java/dev/dusk/client/mixin/GameModeSwitcherMixin.java
 java/dev/dusk/client/mixin/ItemInHandMixin.java
 java/dev/dusk/client/mixin/KeyboardDebugMixin.java

@@ -3,6 +3,7 @@ package dev.dusk.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import dev.dusk.client.compat.ChatCompat;
 import dev.dusk.client.compat.Compat;
+import dev.dusk.client.compat.Features;
 import dev.dusk.client.compat.Input;
 import dev.dusk.client.config.DuskConfig;
 import dev.dusk.client.cosmetics.CosmeticsManager;
@@ -255,41 +256,39 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new BedwarsResources());
         modules.register(new SkyblockStats());
         SkyblockStats.register();
-        if (Compat.MODERN_CLIENT_HOOKS) {
-            // BactroMod ports; they hook client internals only 1.21.11+ has
-            modules.register(new NoPumpkinBlur());
-            modules.register(new LowFire());
-            modules.register(new TotemTweaks());
-            modules.register(new GlintColor());
-            modules.register(new Cooldowns());
-            modules.register(new NoNightVision());
-            modules.register(new ShieldTweaks());
-            modules.register(new ItemScale());
-            modules.register(new ItemPhysics());
-            modules.register(new FancyThirdPerson());
-            if (!FabricLoader.getInstance().isModLoaded("emotecraft")) modules.register(new dev.dusk.client.modules.misc.Emotes());
-            modules.register(new FogControl());
-            modules.register(new BoatMap());
-            modules.register(new GameModeSwitcher());
-            modules.register(new TimeChanger());
-            modules.register(new WeatherChanger());
-            modules.register(new DamageTint());
-            modules.register(new ColorSaturation());
-            modules.register(new Hitbox());
-            modules.register(new Particles());
-            modules.register(new Nametags());
-            modules.register(new ScoreboardTweaks());
-            modules.register(new BossBarTweaks());
-            // both step aside for the standalone mods the default pack already ships
-            if (!FabricLoader.getInstance().isModLoaded("betterpingdisplay")) modules.register(new TabPing());
-            if (!FabricLoader.getInstance().isModLoaded("custom-block-highlight")) {
-                modules.register(new BlockHighlight());
-                HighlightPlatform.register();
-            }
-            if (!FabricLoader.getInstance().isModLoaded("dynamic_fps")) modules.register(new BackgroundFps());
-            // drawn by Nuit when it is installed (its interop reads the same packs)
-            if (!FabricLoader.getInstance().isModLoaded("nuit") && !FabricLoader.getInstance().isModLoaded("nuit_interop")) modules.register(new CustomSkies());
+        // BactroMod ports and friends; they hook client internals that differ per version (Features)
+        if (Features.has("nopumpkinblur")) modules.register(new NoPumpkinBlur());
+        if (Features.has("lowfire")) modules.register(new LowFire());
+        if (Features.has("totemtweaks")) modules.register(new TotemTweaks());
+        if (Features.has("glintcolor")) modules.register(new GlintColor());
+        if (Features.has("cooldowns")) modules.register(new Cooldowns());
+        if (Features.has("nonightvision")) modules.register(new NoNightVision());
+        if (Features.has("shieldtweaks")) modules.register(new ShieldTweaks());
+        if (Features.has("itemscale")) modules.register(new ItemScale());
+        if (Features.has("itemphysics")) modules.register(new ItemPhysics());
+        if (Features.has("fancythirdperson")) modules.register(new FancyThirdPerson());
+        if (Features.has("emotes") && !FabricLoader.getInstance().isModLoaded("emotecraft")) modules.register(new dev.dusk.client.modules.misc.Emotes());
+        if (Features.has("fogcontrol")) modules.register(new FogControl());
+        if (Features.has("boatmap")) modules.register(new BoatMap());
+        if (Features.has("gamemodeswitcher")) modules.register(new GameModeSwitcher());
+        if (Features.has("timechanger")) modules.register(new TimeChanger());
+        if (Features.has("weatherchanger")) modules.register(new WeatherChanger());
+        if (Features.has("damagetint")) modules.register(new DamageTint());
+        if (Features.has("colorsaturation")) modules.register(new ColorSaturation());
+        if (Features.has("hitbox")) modules.register(new Hitbox());
+        if (Features.has("particles")) modules.register(new Particles());
+        if (Features.has("nametags")) modules.register(new Nametags());
+        if (Features.has("scoreboard")) modules.register(new ScoreboardTweaks());
+        if (Features.has("bossbar")) modules.register(new BossBarTweaks());
+        // both step aside for the standalone mods the default pack already ships
+        if (Features.has("tabping") && !FabricLoader.getInstance().isModLoaded("betterpingdisplay")) modules.register(new TabPing());
+        if (Features.has("blockhighlight") && !FabricLoader.getInstance().isModLoaded("custom-block-highlight")) {
+            modules.register(new BlockHighlight());
+            HighlightPlatform.register();
         }
+        if (Features.has("backgroundfps") && !FabricLoader.getInstance().isModLoaded("dynamic_fps")) modules.register(new BackgroundFps());
+        // drawn by Nuit when it is installed (its interop reads the same packs)
+        if (Features.has("customskies") && !FabricLoader.getInstance().isModLoaded("nuit") && !FabricLoader.getInstance().isModLoaded("nuit_interop")) modules.register(new CustomSkies());
         BehindYou behindYou = new BehindYou();
         modules.register(behindYou);
         // essentials the launcher's injection brings everywhere; each steps aside for its standalone mod
@@ -315,7 +314,7 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new ChatSearch());
         ChatSearch.register();
         EnchantOracle.register();
-        if (Compat.MODERN_CLIENT_HOOKS) modules.register(new ChatCopy());
+        if (Features.has("chatcopy")) modules.register(new ChatCopy());
         ChatMacros chatMacros = new ChatMacros();
         modules.register(chatMacros);
         modules.register(new SoundChanger());
