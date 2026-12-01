@@ -34,7 +34,7 @@ public final class Compat {
      */
     public static final boolean MODERN_CLIENT_HOOKS = true;
     /** Render Scale's world pass (dev.dusk.client.render.WorldScale) exists on this line. */
-    public static final boolean RENDER_SCALE = false;
+    public static final boolean RENDER_SCALE = true;
 
     public static void setScreen(Minecraft mc, @Nullable Screen screen) {
         mc.setScreen(screen);
