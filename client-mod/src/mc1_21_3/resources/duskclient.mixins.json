@@ -3,6 +3,12 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "ItemInHandMixin",
+    "KeyboardDebugMixin",
+    "GameModeSwitcherMixin",
+    "CameraOverlayMixin",
+    "NightVisionMixin",
+    "ScreenEffectMixin",
     "WeatherTickMixin",
     "WeatherSkyMixin",
     "WeatherRenderMixin",
