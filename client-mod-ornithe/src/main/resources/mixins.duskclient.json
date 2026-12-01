@@ -36,6 +36,7 @@
     "HungerManagerAccessor",
     "FoodItemAccessor",
     "FoodTooltipMixin",
+    "SkinLayersMixin",
     "events.MinecraftEventsMixin",
     "events.ScreenEventsMixin",
     "events.GameGuiEventsMixin",
