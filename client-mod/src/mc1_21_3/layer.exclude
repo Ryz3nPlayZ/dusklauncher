@@ -1,3 +1,10 @@
 # 1.21.2–1.21.8 use PlayerRenderer/PlayerRenderState mixins instead of the Avatar* ones
 java/dev/dusk/client/mixin/cosmetics/AvatarRendererMixin.java
 java/dev/dusk/client/mixin/cosmetics/AvatarRenderStateMixin.java
+
+# Shield Tweaks: 1.21.1-1.21.3 have no item render states, so Shield Statuses'
+# tint can't learn whose shield it draws; only the tracker and sync apply here
+java/dev/dusk/client/mixin/shield/ShieldItemModelMixin.java
+java/dev/dusk/client/mixin/shield/ShieldRenderStateMixin.java
+java/dev/dusk/client/mixin/shield/ShieldTintMixin.java
+java/dev/dusk/client/mixin/shield/ShieldPatternTintMixin.java

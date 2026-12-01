@@ -3,6 +3,10 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "shield.ShieldUseSyncMixin",
+    "shield.ShieldSoundMixin",
+    "shield.ShieldEntityEventMixin",
+    "shield.ShieldAttackMixin",
     "TotemPopMixin",
     "chat.ChatLinesInvoker",
     "chat.ChatCopyMixin",

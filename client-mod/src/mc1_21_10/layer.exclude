@@ -22,8 +22,6 @@ java/dev/dusk/client/mixin/DamageArmorMixin.java
 java/dev/dusk/client/render/ArmorTint.java
 java/dev/dusk/client/mixin/HitboxToggleMixin.java
 java/dev/dusk/client/render/HitboxHooks.java
-# The Shield Statuses port tints the 1.21.11+ shield/item-model renderers.
-java/dev/dusk/client/mixin/shield/**
 
 # ColorSaturation's grade is a 1.21.11-style post chain (std140 uniform blocks
 # in the effect json), so it stays off the older targets too.
