@@ -10,7 +10,7 @@ public final class Features {
     private Features() {}
 
     private static final Set<String> PORTED = Set.of(
-            "fogcontrol", "timechanger", "weatherchanger", "damagetint", "hitbox", "nametags", "glintcolor", "itemphysics", "particles",
+            "fogcontrol", "timechanger", "weatherchanger", "damagetint", "hitbox", "nametags", "glintcolor", "itemphysics", "particles", "customskies",
             "lowfire", "nopumpkinblur", "nonightvision", "gamemodeswitcher", "itemscale", "boatmap");
 
     public static boolean has(String id) {

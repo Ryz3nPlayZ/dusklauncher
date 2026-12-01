@@ -3,6 +3,7 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "CustomSkyMixin",
     "particles.ParticleCrackMixin",
     "particles.TrackingEmitterMixin",
     "particles.TotemParticleMixin",

@@ -45,9 +45,7 @@ java/dev/dusk/client/mixin/qol/ItemCooldownsMixin.java
 java/dev/dusk/client/mixin/chat/ChatCopy*.java
 java/dev/dusk/client/modules/misc/ChatLineFinder.java
 
-# Custom skies draw through 1.21.11's SkyRenderer render state and GPU passes.
-java/dev/dusk/client/render/sky/**
-java/dev/dusk/client/mixin/CustomSkyMixin.java
+# Custom skies: the older targets' SkyGpu reads RenderPipelines' public snippet directly.
 java/dev/dusk/client/mixin/SkyPipelinesAccessor.java
 
 # Totem Counter's text-display suffix and coloured XP bar hook 1.21.11+ renderers.
