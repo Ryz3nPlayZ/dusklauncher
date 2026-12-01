@@ -16,6 +16,9 @@
 # v0.7.52: dev.kikugie.loom-back-compat, which only maven.kikugie.dev has,
 # failed on all four tries on one runner while other runners got it.
 #
+# The Gradle wrapper's own download (services.gradle.org) is retried too: a
+# 502 there failed a Dusk+ line's first try in the Dec 1 test run.
+#
 # Usage: tools/ci/gradle-retry.sh <gradle command and args...>
 # Use it for a cheap configuring task (help, dependencies); a failure that
 # isn't about resolving dependencies is not retried.
@@ -34,8 +37,9 @@ probe_plugin() {
   grep -q "Gradle Central Plugin Repository" "$log" && repos="https://plugins.gradle.org/m2/"$'\n'"$repos"
   while read -r repo; do
     [ -n "$repo" ] || continue
-    code=$(curl -sS -o /dev/null -w '%{http_code} %header{server}' --max-time 15 "${repo%/}/$path" 2>&1)
-    echo "gradle-retry: $coords at ${repo%/}/ -> HTTP ${code//$'\n'/ }"
+    # -L: the plugin portal answers with a redirect to Maven Central
+    code=$(curl -sS -L -o /dev/null -w '%{http_code} %header{server} at %{url_effective}' --max-time 15 "${repo%/}/$path" 2>&1)
+    echo "gradle-retry: $coords from ${repo%/}/ -> HTTP ${code//$'\n'/ }"
   done <<<"$repos"
 }
 for i in $(seq 1 "$attempts"); do
@@ -45,7 +49,7 @@ for i in $(seq 1 "$attempts"); do
   "$@" "${extra[@]}" 2>&1 | tee "$log"
   status=${PIPESTATUS[0]}
   [ "$status" -eq 0 ] && exit 0
-  if ! grep -qE "Could not resolve|Could not find|Could not GET|Could not HEAD|Too Many Requests|Received status code (429|5[0-9][0-9])|was not found in any of the following sources|Read timed out|Connection reset" "$log"; then
+  if ! grep -qE "Could not resolve|Could not find|Could not GET|Could not HEAD|Too Many Requests|Received status code (429|5[0-9][0-9])|Server returned HTTP response code: (429|5[0-9][0-9])|was not found in any of the following sources|Read timed out|Connection reset" "$log"; then
     echo "gradle-retry: failed for a reason other than resolving dependencies; not retrying"
     exit "$status"
   fi

@@ -1,8 +1,21 @@
 pluginManagement {
     repositories {
+        // KikuGie's own Maven comes first, for KikuGie's plugins only.
+        // loom-back-compat isn't on the plugin portal, and the portal hands
+        // such lookups on to Maven Central. One Dusk+ line couldn't get it on
+        // v0.7.38, v0.7.49 and v0.7.52, on all four tries, while KikuGie
+        // answered that runner fine: most likely Central throttling the
+        // runner, an error that (unlike a "not found") ends Gradle's search
+        // before KikuGie is asked. Asked first, KikuGie settles it.
+        maven("https://maven.kikugie.dev/releases") {
+            name = "KikuGie Releases"
+            content { includeGroupByRegex("""dev\.kikugie(\..*)?""") }
+        }
+        maven("https://maven.kikugie.dev/snapshots") {
+            name = "KikuGie Snapshots"
+            content { includeGroupByRegex("""dev\.kikugie(\..*)?""") }
+        }
         gradlePluginPortal()
-        maven("https://maven.kikugie.dev/releases") { name = "KikuGie Releases" }
-        maven("https://maven.kikugie.dev/snapshots") { name = "KikuGie Snapshots" }
         maven("https://maven.fabricmc.net/")
         maven("https://maven.ornithemc.net/releases")
         maven("https://repo.polyfrost.org/releases")
