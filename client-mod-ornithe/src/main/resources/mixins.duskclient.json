@@ -56,7 +56,12 @@
     "NumericalEnchantsClientMixin",
     "ConfirmDisconnectMixin",
     "ScrollableTooltipsMixin",
-    "WaypointChatMixin"
+    "WaypointChatMixin",
+    "PumpkinOverlayMixin",
+    "FogControlMixin",
+    "ItemScaleMixin",
+    "SoundChangerMixin",
+    "AutoReconnectMixin"
   ],
   "injectors": {
     "defaultRequire": 1
