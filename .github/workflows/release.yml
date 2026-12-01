@@ -96,50 +96,29 @@ jobs:
           path: launcher/src-tauri/resources/*.jar
           if-no-files-found: error
 
-  # Dusk+ (duskplus/, a GPL-3.0 fork of PolyPlus): one jar per game line,
-  # attached to the release as duskplus-<mc>.jar. Too big to bundle all of
-  # them in the installer, so the launcher downloads the one an instance
-  # needs (launcher/src-tauri/src/duskplus.rs). One job per line: all of them
-  # in one Gradle run ran the runner out of memory and got it shut down.
-  # 1.8.9 is the Ornithe build (versions/1.8.9-ornithe), the rest are Fabric.
+  # Dusk+: one jar per game line, built in duskplus.yml (a line that fails
+  # gets a second try there on a fresh runner), attached to the release as
+  # duskplus-<mc>.jar below. The launcher downloads the one an instance needs.
   duskplus:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        mc: ['1.8.9', '1.21.1', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1', '26.2', '26.3']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Fetch the Dusk+ build's dependencies
-        working-directory: duskplus
-        run: |
-          if [ "${{ matrix.mc }}" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
-          ../tools/ci/gradle-retry.sh ./gradlew ":${{ matrix.mc }}-$platform:help" --console=plain
-      - name: Build the Dusk+ jar
-        working-directory: duskplus
-        run: |
-          set -eu
-          if [ "${{ matrix.mc }}" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
-          ./gradlew ":${{ matrix.mc }}-$platform:build" -x test -x detektMain -x detekt --console=plain
-          mkdir -p out
-          cp "$(ls versions/${{ matrix.mc }}-$platform/build/libs/polyplus-*+${{ matrix.mc }}.jar)" "out/duskplus-${{ matrix.mc }}.jar"
-          ls -la out
-      - uses: actions/upload-artifact@v4
-        with:
-          name: duskplus-jar-${{ matrix.mc }}
-          path: duskplus/out/*.jar
-          if-no-files-found: error
+    uses: ./.github/workflows/duskplus.yml
+    # actions: read so it can list which jars the run has built
+    permissions:
+      contents: read
+      actions: read
 
-  # onto the draft the build job made
+  # onto the draft the build job made. A line with no jar after both tries
+  # doesn't hold back the others: they go up, the job names the missing ones
+  # and fails, and publish.sh won't publish until "Re-run failed jobs" has
+  # put the missing jars on the draft too.
   duskplus-upload:
     needs: [build, duskplus]
+    # build skipped means check or client-mod failed: there's no draft
+    if: ${{ !cancelled() && needs.build.result != 'skipped' }}
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/ci
       - uses: actions/download-artifact@v4
         with:
           pattern: duskplus-jar-*
@@ -148,10 +127,8 @@ jobs:
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          ls -la out
-          test "$(ls out/duskplus-*.jar | wc -l)" -eq 10
-          gh release upload "$GITHUB_REF_NAME" out/*.jar --clobber --repo "$GITHUB_REPOSITORY"
+          VERSIONS: ${{ needs.duskplus.outputs.versions }}
+        run: tools/ci/duskplus-upload.sh out
 
   # Boots each client with its gametests (mixin audit, HUD, cosmetics, server API)
   # under a virtual display. A mixin that no longer matches its target only

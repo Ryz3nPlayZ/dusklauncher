@@ -42,6 +42,7 @@ need=(
   '-setup.exe$'    '-setup.exe.sig$'
   '_amd64.deb$'    '\.AppImage$'          '\.AppImage.sig$'
   # Dusk+, which the launcher downloads per game version
+  '^duskplus-1\.8\.9\.jar$'
   '^duskplus-1\.21\.1\.jar$'  '^duskplus-1\.21\.4\.jar$'  '^duskplus-1\.21\.5\.jar$'
   '^duskplus-1\.21\.8\.jar$'  '^duskplus-1\.21\.10\.jar$' '^duskplus-1\.21\.11\.jar$'
   '^duskplus-26\.1\.jar$'      '^duskplus-26\.2\.jar$'      '^duskplus-26\.3\.jar$'

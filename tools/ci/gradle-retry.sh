@@ -9,12 +9,35 @@
 # configuration 'classpath'" before the game ever starts. That is how the
 # 26.2 gametest failed on v0.7.38 and v0.7.40 and passed on a rerun.
 #
+# A plugin Gradle can't fetch comes back as "was not found in any of the
+# following sources" whatever the real answer was (404, 403, 429, a
+# timeout), so for that one the script asks each listed repository itself and
+# prints what it said. Dusk+ lost a line that way on v0.7.38, v0.7.49 and
+# v0.7.52: dev.kikugie.loom-back-compat, which only maven.kikugie.dev has,
+# failed on all four tries on one runner while other runners got it.
+#
 # Usage: tools/ci/gradle-retry.sh <gradle command and args...>
 # Use it for a cheap configuring task (help, dependencies); a failure that
 # isn't about resolving dependencies is not retried.
 set -uo pipefail
 attempts=4
 log=$(mktemp)
+
+# what each repository answers for the plugin's marker POM
+probe_plugin() {
+  local coords g a v path repos repo code
+  coords=$(grep -oE "could not resolve plugin artifact '[^']+'" "$log" | head -1 | cut -d"'" -f2)
+  [ -n "$coords" ] || return 0
+  IFS=: read -r g a v <<<"$coords"
+  path="${g//.//}/$a/$v/$a-$v.pom"
+  repos=$(grep -oE '\(https?://[^)]+\)' "$log" | tr -d '()' | sort -u)
+  grep -q "Gradle Central Plugin Repository" "$log" && repos="https://plugins.gradle.org/m2/"$'\n'"$repos"
+  while read -r repo; do
+    [ -n "$repo" ] || continue
+    code=$(curl -sS -o /dev/null -w '%{http_code} %header{server}' --max-time 15 "${repo%/}/$path" 2>&1)
+    echo "gradle-retry: $coords at ${repo%/}/ -> HTTP ${code//$'\n'/ }"
+  done <<<"$repos"
+}
 for i in $(seq 1 "$attempts"); do
   extra=()
   # a "not found" from the first try can sit in Gradle's cache: look again
@@ -26,7 +49,11 @@ for i in $(seq 1 "$attempts"); do
     echo "gradle-retry: failed for a reason other than resolving dependencies; not retrying"
     exit "$status"
   fi
-  [ "$i" -eq "$attempts" ] && break
+  probe_plugin
+  if [ "$i" -eq "$attempts" ]; then
+    echo "::error::dependency resolution failed on all $attempts tries on this runner"
+    break
+  fi
   wait=$((20 + RANDOM % 20 + i * 30))
   echo "::warning::dependency resolution failed (try $i of $attempts); retrying in ${wait}s"
   sleep "$wait"

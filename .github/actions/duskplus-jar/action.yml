@@ -1,0 +1,44 @@
+# One Dusk+ jar: builds duskplus/ for a game line and uploads it as the
+# duskplus-jar-<mc> artifact. The steps of .github/workflows/duskplus.yml's
+# first try and second try, kept in one place. Needs the repo checked out.
+name: Dusk+ jar
+description: Build duskplus-<mc>.jar and upload it as the duskplus-jar-<mc> artifact
+inputs:
+  mc:
+    description: Game line (1.8.9 is the Ornithe build, the rest are Fabric)
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: 25
+    - uses: gradle/actions/setup-gradle@v4
+    - name: Fetch the Dusk+ build's dependencies
+      shell: bash
+      working-directory: duskplus
+      env:
+        MC: ${{ inputs.mc }}
+      run: |
+        if [ "$MC" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
+        ../tools/ci/gradle-retry.sh ./gradlew ":$MC-$platform:help" --console=plain
+    - name: Build the Dusk+ jar
+      shell: bash
+      working-directory: duskplus
+      env:
+        MC: ${{ inputs.mc }}
+      run: |
+        set -eu
+        if [ "$MC" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
+        ./gradlew ":$MC-$platform:build" -x test -x detektMain -x detekt --console=plain
+        mkdir -p out
+        cp "$(ls versions/$MC-$platform/build/libs/polyplus-*+"$MC".jar)" "out/duskplus-$MC.jar"
+        ls -la out
+    # overwrite: a second try replaces whatever a first try left
+    - uses: actions/upload-artifact@v4
+      with:
+        name: duskplus-jar-${{ inputs.mc }}
+        path: duskplus/out/*.jar
+        if-no-files-found: error
+        overwrite: true

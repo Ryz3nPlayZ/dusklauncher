@@ -1,0 +1,90 @@
+# Dusk+ (duskplus/, a GPL-3.0 fork of PolyPlus): one jar per game line, as
+# the artifacts duskplus-jar-<mc>. release.yml attaches them to the release
+# as duskplus-<mc>.jar; gametest.yml's duskplus=true builds them for a
+# branch. Too big to bundle all of them in the installer, so the launcher
+# downloads the one an instance needs (launcher/src-tauri/src/duskplus.rs).
+# One job per line: all of them in one Gradle run ran the runner out of
+# memory and got it shut down. 1.8.9 is the Ornithe build
+# (versions/1.8.9-ornithe), the rest are Fabric.
+#
+# A line that fails its first try gets a second one on a fresh runner.
+# v0.7.38, v0.7.49 and v0.7.52 each lost one line the same way: the build
+# couldn't fetch the dev.kikugie.loom-back-compat plugin (it lives only on
+# maven.kikugie.dev) on any of gradle-retry.sh's four tries, while the other
+# lines fetched it fine at the same moment, and a re-run on a new runner
+# passed straight away. So it's that runner the host turns away, and retrying
+# on it doesn't help; a new runner does.
+name: duskplus
+
+on:
+  workflow_call:
+    inputs:
+      versions:
+        description: Game lines to build, as a JSON list
+        type: string
+        default: '["1.8.9", "1.21.1", "1.21.4", "1.21.5", "1.21.8", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"]'
+      fail_first:
+        description: For testing the second try (gametest.yml) — this line's first try fails on purpose
+        type: string
+        default: ''
+    outputs:
+      versions:
+        description: The game lines asked for, as a JSON list
+        value: ${{ jobs.check.outputs.versions }}
+
+jobs:
+  jar:
+    runs-on: ubuntu-latest
+    # a line that fails here is tried again below; the second try decides
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ${{ fromJSON(inputs.versions) }}
+    steps:
+      - name: Fail on purpose (fail_first)
+        if: ${{ inputs.fail_first == matrix.mc }}
+        run: |
+          echo "::warning::first try of ${{ matrix.mc }} fails on purpose, to test the second try"
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/duskplus-jar
+        with:
+          mc: ${{ matrix.mc }}
+
+  # which lines have no jar after the first try
+  check:
+    needs: jar
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      versions: ${{ inputs.versions }}
+      missing: ${{ steps.missing.outputs.missing }}
+    steps:
+      - id: missing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONS: ${{ inputs.versions }}
+        run: |
+          set -eu
+          have=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not) | .name]')
+          missing=$(jq -c --argjson have "$have" '[.[] | select(("duskplus-jar-" + .) | IN($have[]) | not)]' <<<"$VERSIONS")
+          echo "no jar after the first try: $missing"
+          echo "missing=$missing" >> "$GITHUB_OUTPUT"
+
+  second-try:
+    needs: check
+    if: ${{ !cancelled() && needs.check.outputs.missing != '' && needs.check.outputs.missing != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ${{ fromJSON(needs.check.outputs.missing) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/duskplus-jar
+        with:
+          mc: ${{ matrix.mc }}

@@ -6,7 +6,8 @@
 # perf=true runs a benchmark instead (26.2 by default, see the perf job):
 # gh workflow run gametest -r <branch> -f perf=true
 # launcher=true runs the launcher's Rust tests instead (no release job runs them).
-# duskplus=true builds every Dusk+ line the release ships, and uploads nothing.
+# duskplus=true builds every Dusk+ line the release ships (duskplus.yml), and puts
+# nothing on a release; add duskplus_fail=<mc> to try the second-try path.
 name: gametest
 
 on:
@@ -33,9 +34,12 @@ on:
         type: boolean
         default: false
       duskplus:
-        description: Build every Dusk+ line instead (nothing is uploaded)
+        description: Build every Dusk+ line instead (nothing goes on a release)
         type: boolean
         default: false
+      duskplus_fail:
+        description: With duskplus, the line whose first try fails on purpose (tests the second try)
+        default: ''
   push:
     branches: ['gametest/**']
 
@@ -250,29 +254,14 @@ jobs:
         working-directory: launcher
         run: cargo test --workspace --locked
 
-  # the release's Dusk+ builds (release.yml), for a branch: compile only
+  # the release's Dusk+ builds (duskplus.yml), for a branch: the jars end up
+  # as this run's artifacts, not on a release. duskplus_fail=<mc> makes that
+  # line's first try fail, to see the second try pick it up.
   duskplus-build:
     if: ${{ inputs.duskplus }}
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        mc: ['1.8.9', '1.21.1', '1.21.4', '1.21.5', '1.21.8', '1.21.10', '1.21.11', '26.1', '26.2', '26.3']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@v4
-      # 1.8.9 is the Ornithe build (versions/1.8.9-ornithe), the rest are Fabric
-      - name: Fetch the Dusk+ build's dependencies
-        working-directory: duskplus
-        run: |
-          if [ "${{ matrix.mc }}" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
-          ../tools/ci/gradle-retry.sh ./gradlew ":${{ matrix.mc }}-$platform:help" --console=plain
-      - name: Build the Dusk+ jar
-        working-directory: duskplus
-        run: |
-          if [ "${{ matrix.mc }}" = 1.8.9 ]; then platform=ornithe; else platform=fabric; fi
-          ./gradlew ":${{ matrix.mc }}-$platform:build" -x test -x detektMain -x detekt --console=plain
+    uses: ./.github/workflows/duskplus.yml
+    permissions:
+      contents: read
+      actions: read
+    with:
+      fail_first: ${{ inputs.duskplus_fail }}
