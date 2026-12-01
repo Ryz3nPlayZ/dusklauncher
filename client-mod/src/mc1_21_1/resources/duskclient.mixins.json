@@ -3,6 +3,12 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "tweaks.BossLayoutMixin",
+    "qol.ItemCooldownsMixin",
+    "tweaks.BackgroundFpsMixin",
+    "tweaks.TabPingMixin",
+    "tweaks.ScoreNumberMixin",
+    "tweaks.HudLayoutMixin",
     "CustomSkyMixin",
     "particles.ParticleCrackMixin",
     "particles.TrackingEmitterMixin",
