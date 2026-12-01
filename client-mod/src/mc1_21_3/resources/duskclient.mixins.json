@@ -3,6 +3,11 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "StuckStingerMixin",
+    "StuckArrowMixin",
+    "HitboxLineWidthMixin",
+    "HitboxRenderMixin",
+    "HitboxMixin",
     "OverlayTextureMixin",
     "DamageStateMixin",
     "DamageOverlayMixin",

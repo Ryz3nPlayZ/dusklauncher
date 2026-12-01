@@ -25,10 +25,6 @@ java/dev/dusk/client/mixin/itemphysics/**
 java/dev/dusk/client/render/ItemPhysicsState.java
 java/dev/dusk/client/mixin/DamageArmorMixin.java
 java/dev/dusk/client/render/ArmorTint.java
-java/dev/dusk/client/mixin/HitboxMixin.java
-java/dev/dusk/client/mixin/HitboxRenderMixin.java
-java/dev/dusk/client/mixin/StuckArrowMixin.java
-java/dev/dusk/client/mixin/StuckStingerMixin.java
 java/dev/dusk/client/mixin/HitboxToggleMixin.java
 java/dev/dusk/client/render/HitboxHooks.java
 # The Shield Statuses port tints the 1.21.11+ shield/item-model renderers.

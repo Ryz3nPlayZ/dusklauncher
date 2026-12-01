@@ -1,3 +1,7 @@
 # 1.21.2–1.21.8 use PlayerRenderer/PlayerRenderState mixins instead of the Avatar* ones
 java/dev/dusk/client/mixin/cosmetics/AvatarRendererMixin.java
 java/dev/dusk/client/mixin/cosmetics/AvatarRenderStateMixin.java
+# 1.21–1.21.4 draw hitboxes straight from the entity in EntityRenderDispatcher.render; no render-state hookup needed
+java/dev/dusk/client/mixin/HitboxStateMixin.java
+java/dev/dusk/client/mixin/HitboxExtractMixin.java
+java/dev/dusk/client/render/HitboxEntity.java
