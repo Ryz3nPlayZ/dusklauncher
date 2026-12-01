@@ -328,24 +328,34 @@ internal object KeyBindsPlatform {
                 .map { Component.translatable(it.name).string }
         }
         val text = if (conflicts.isEmpty()) null else Component.translatable("controls.keybinds.duplicateKeybinds", conflicts.joinToString(", ")).string
+        //? if >= 1.21.10 {
+        val category = key.category.label().string
+        //?} else {
+        /*val category = Component.translatable(key.category).string
+        *///?}
+        val mirror = mirrored(key)
         return KeyBindRow(
             id,
             Component.translatable(key.name).string,
             if (key.isUnbound) "" else key.translatedKeyMessage.string,
             key.saveString(),
-            //? if >= 1.21.10 {
-            key.category.label().string,
-            owner(key.category.id().namespace),
-            //?} else {
-            /*Component.translatable(key.category).string,
-            categoryOwner(key),
-            *///?}
+            category,
+            // OneConfig files every mod's keybinds under its own namespace; the category is the real owner
+            if (mirror) {
+                category
+            } else {
+                //? if >= 1.21.10 {
+                owner(key.category.id().namespace)
+                //?} else {
+                /*categoryOwner(key)
+                *///?}
+            },
             order,
             key.isDefault,
             key.isUnbound,
             conflicts,
             text,
-            mirrored(key),
+            mirror,
             chordIds(key),
         )
     }
@@ -723,7 +733,7 @@ internal object KeyBindsPlatform {
             if (unbound) "" else comboText(key, keyText(code)),
             keyId(code),
             I18n.translate(key.category),
-            owner(key),
+            if (mirrored(key)) I18n.translate(key.category) else owner(key),
             order,
             isDefault(key),
             unbound,

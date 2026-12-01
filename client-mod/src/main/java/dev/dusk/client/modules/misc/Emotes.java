@@ -26,7 +26,8 @@ import org.jetbrains.annotations.Nullable;
 public class Emotes extends Module {
     private static Emotes instance;
 
-    private final KeySetting key = add(new KeySetting("emoteWheel", "Emote wheel key", InputConstants.KEY_B), "Keybinds");
+    // Dusk+ registers its own Emote Wheel key; ours would be a second, dead entry in Controls
+    @Nullable private final KeySetting key = handedOver() ? null : add(new KeySetting("emoteWheel", "Emote wheel key", InputConstants.KEY_B), "Keybinds");
     private final BoolSetting thirdPerson = add(new BoolSetting("thirdPerson", "Look at yourself while emoting", true), "Camera");
     private final BoolSetting stopOnMove = add(new BoolSetting("stopOnMove", "Stop when you move", true), "Playback");
     private final ActionSetting reload = add(new ActionSetting("reload", "Emote files", "Reload", EmoteLibrary::reload), "Playback");

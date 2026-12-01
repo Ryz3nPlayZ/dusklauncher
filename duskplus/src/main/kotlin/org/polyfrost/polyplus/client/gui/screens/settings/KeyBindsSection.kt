@@ -319,7 +319,7 @@ private fun KeyBindCard(row: KeyBindRow, capturing: Boolean) {
         Column(Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(row.name, color = theme.textColor, style = theme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, softWrap = false)
             Text(
-                "${row.owner} / ${row.category}",
+                if (row.owner == row.category) row.owner else "${row.owner} / ${row.category}",
                 color = theme.textColorSecondary,
                 style = theme.typography.caption,
                 maxLines = 1,

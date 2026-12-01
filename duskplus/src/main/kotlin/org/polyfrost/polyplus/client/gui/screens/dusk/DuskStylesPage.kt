@@ -138,7 +138,7 @@ internal fun DuskStylesPage(header: @Composable () -> Unit) {
 @Composable
 private fun rememberIcon(key: String, load: () -> ByteArray?): ImageBitmap? =
     produceState<ImageBitmap?>(null, key) {
-        value = withContext(Dispatchers.IO) { load()?.let { decode(it, ICON_MAX) } }
+        value = withContext(Dispatchers.IO) { load()?.let { decode(it, ICON_MAX, firstFrame = true) } }
     }.value
 
 @Composable
@@ -153,6 +153,8 @@ private fun CategoryRow(c: DuskMenu.StyleCategory, selected: Boolean, onClick: (
         Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
             // vanilla textures are 16px pixel art, so they stay sharp
             if (icon != null) Image(icon, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.None)
+            // model-only items (shield) have no flat texture
+            else ThemedIcon(SOCIAL_ASSETS + "package-01.svg", theme.mutedText, 16.dp)
         }
         Text(c.name, Modifier.weight(1f), color = SelectionDefaults.itemContentColor(selected), style = theme.typography.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
         if (c.set) Box(Modifier.size(6.dp).clip(CircleShape).background(theme.success))

@@ -82,9 +82,10 @@ private val thumbs: MutableMap<String, ImageBitmap> = Collections.synchronizedMa
     override fun removeEldestEntry(eldest: Map.Entry<String, ImageBitmap>) = size > 64
 })
 
-/** Decodes [bytes], scaled down to fit [max] on its longer side. */
-internal fun decode(bytes: ByteArray, max: Int): ImageBitmap? = runCatching {
+/** Decodes [bytes], scaled down to fit [max] on its longer side; [firstFrame] keeps only the top square of an animated block texture. */
+internal fun decode(bytes: ByteArray, max: Int, firstFrame: Boolean = false): ImageBitmap? = runCatching {
     var img = ImageIO.read(ByteArrayInputStream(bytes)) ?: return null
+    if (firstFrame && img.height > img.width && img.height % img.width == 0) img = img.getSubimage(0, 0, img.width, img.width)
     if (img.width > max || img.height > max) {
         val k = minOf(max / img.width.toFloat(), max / img.height.toFloat())
         val w = (img.width * k).roundToInt().coerceAtLeast(1)

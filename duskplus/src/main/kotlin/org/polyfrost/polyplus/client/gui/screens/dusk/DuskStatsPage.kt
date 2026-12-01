@@ -194,7 +194,7 @@ private fun GeneralRow(s: DuskMenu.Stat, even: Boolean) {
 @Composable
 private fun rememberStatIcon(icon: String): ImageBitmap? =
     produceState<ImageBitmap?>(null, icon) {
-        if (icon.isNotEmpty()) value = withContext(Dispatchers.IO) { DuskMenu.statIcon(icon)?.let { decode(it, 64) } }
+        if (icon.isNotEmpty()) value = withContext(Dispatchers.IO) { DuskMenu.statIcon(icon)?.let { decode(it, 64, firstFrame = true) } }
     }.value
 
 private fun tooltip(s: DuskMenu.Stat, names: List<String>): String = buildList {
