@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import org.polyfrost.oneconfig.internal.ui.screens.Themes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -105,7 +106,7 @@ private val CATEGORY_ORDER = listOf("HUD", "RENDER", "MOVEMENT", "UTILITY")
 private val IN_WINDOW = mapOf(
     "FRIENDS" to null, "PACKS" to "packSearch", "KEYBINDS" to null, "PREFERENCES" to null,
     "PERFORMANCE" to "perf", "WAYPOINTS" to "waypoints", "QUESTS" to "quests", "MEDIA" to "media",
-    "STYLES" to "styleCategories", "STATS" to "stats",
+    "STYLES" to "styleCategories", "STATS" to "stats", "THEMES" to null,
 ).filter { (_, needs) -> needs == null || DuskMenu.has(needs) }.keys.toList()
 
 private fun iconOf(entry: String): String = when (entry) {
@@ -126,6 +127,7 @@ private fun iconOf(entry: String): String = when (entry) {
     "STATS" -> "clipboard"
     "PERFORMANCE" -> "lightning-01"
     "KEYBINDS" -> "keyboard"
+    "THEMES" -> SOCIAL_ASSETS + "moon-star.svg"
     else -> "settings"
 }
 
@@ -230,6 +232,7 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
                     screen.entry == "MEDIA" -> DuskMediaPage { PageHeader(screen, "Media") }
                     screen.entry == "STYLES" -> DuskStylesPage { PageHeader(screen, "Styles") }
                     screen.entry == "STATS" -> DuskStatsPage { PageHeader(screen, "Stats") }
+                    screen.entry == "THEMES" -> ThemesPage(screen)
                     else -> ModuleGrid(screen)
                 }
             }
@@ -239,7 +242,7 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
 
 @Composable
 private fun Rail(screen: DuskMenuScreen, modifier: Modifier) {
-    val pages = remember { DuskMenu.pages() }
+    val pages = remember { withThemes(DuskMenu.pages()) }
     val inWorld = ClientPlatform.inWorld()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().height(HeaderHeight).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -489,6 +492,24 @@ private fun ModulePage(screen: DuskMenuScreen, id: String) {
                     ConfigScreen(tree, pageKey = "dusk-menu/$id")
                 }
             }
+        }
+    }
+}
+
+// OneClient's UI themes sit in Dusk's rail, after Preferences (or last when Dusk has none)
+private fun withThemes(pages: List<DuskMenu.Page>): List<DuskMenu.Page> {
+    val at = pages.indexOfFirst { it.entry == "PREFERENCES" }
+    val anchor = pages.getOrNull(at) ?: pages.lastOrNull() ?: return pages
+    return pages.toMutableList().apply { add(if (at < 0) size else at + 1, DuskMenu.Page(anchor.section, "THEMES", "Themes", false)) }
+}
+
+@Composable
+private fun ThemesPage(screen: DuskMenuScreen) {
+    val shell = remember { ShellController() }
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PageHeader(screen, "Themes")
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            CompositionLocalProvider(LocalShell provides shell) { Themes() }
         }
     }
 }
