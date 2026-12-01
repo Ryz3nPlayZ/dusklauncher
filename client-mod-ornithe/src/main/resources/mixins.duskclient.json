@@ -37,6 +37,7 @@
     "FoodItemAccessor",
     "FoodTooltipMixin",
     "SkinLayersMixin",
+    "CapePhysicsMixin",
     "events.MinecraftEventsMixin",
     "events.ScreenEventsMixin",
     "events.GameGuiEventsMixin",
