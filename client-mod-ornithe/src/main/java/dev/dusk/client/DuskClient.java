@@ -93,6 +93,9 @@ import dev.dusk.client.modules.render.ItemScale;
 import dev.dusk.client.modules.hud.FullInventory;
 import dev.dusk.client.modules.hud.NetherCoordinates;
 import dev.dusk.client.modules.hud.ServerLag;
+import dev.dusk.client.modules.misc.SlotLock;
+import dev.dusk.client.modules.render.CrosshairIndicator;
+import dev.dusk.client.modules.render.LightOverlay;
 import dev.dusk.client.modules.misc.Waypoints;
 import dev.dusk.client.modules.render.BehindYou;
 import dev.dusk.client.modules.render.BossBarTweaks;
@@ -245,6 +248,9 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new ItemScale());
         modules.register(new NetherCoordinates());
         modules.register(new ServerLag());
+        modules.register(new SlotLock());
+        modules.register(new CrosshairIndicator());
+        modules.register(new LightOverlay());
         // the keys were added after options.txt was read: give them their saved codes
         KeySetting.applySaved(mc, menuKey);
         modules.loadConfig();

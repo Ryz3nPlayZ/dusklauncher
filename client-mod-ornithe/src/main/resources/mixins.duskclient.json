@@ -61,7 +61,10 @@
     "FogControlMixin",
     "ItemScaleMixin",
     "SoundChangerMixin",
-    "AutoReconnectMixin"
+    "AutoReconnectMixin",
+    "InventorySlotAccessor",
+    "SlotLockScreenMixin",
+    "SlotLockDropMixin"
   ],
   "injectors": {
     "defaultRequire": 1

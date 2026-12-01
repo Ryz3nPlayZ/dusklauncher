@@ -12,6 +12,8 @@ import dev.dusk.client.modules.misc.MouseTweaks;
 import dev.dusk.client.modules.movement.ToggleSprint;
 import dev.dusk.client.modules.render.CrispVanillaCrosshair;
 import dev.dusk.client.modules.render.CustomCrosshair;
+import dev.dusk.client.modules.render.CrosshairIndicator;
+import dev.dusk.client.modules.render.LightOverlay;
 import dev.dusk.client.modules.render.FovChanger;
 import dev.dusk.client.modules.render.Freecam;
 import dev.dusk.client.modules.render.MotionBlur;
@@ -106,6 +108,8 @@ public final class DuskEvents {
         final Minecraft mc = Minecraft.getInstance();
         final Window res = new Window(mc);
         final boolean[] drew = {false};
+        Guard.run("Crosshair Indicator", modules.get(CrosshairIndicator.class),
+                () -> CrosshairIndicator.draw(mc, res.getWidth(), res.getHeight()));
         final CustomCrosshair crosshair = modules.get(CustomCrosshair.class);
         if (crosshair == null || !crosshair.shouldDraw(mc)) {
             // texture-pack/vanilla crosshair; skipped only once the crisp one drew
@@ -167,6 +171,7 @@ public final class DuskEvents {
         final Minecraft mc = Minecraft.getInstance();
         Guard.run("Motion Blur", modules.get(MotionBlur.class), () -> MotionBlurRenderer.postPass(partialTicks));
         Guard.run("Nametags", modules.get(Nametags.class), () -> Nametags.renderWorldLast(mc, partialTicks));
+        Guard.run("Light Overlay", modules.get(LightOverlay.class), () -> LightOverlay.renderWorldLast(mc));
         BedwarsEvents.worldLast(partialTicks);
         Guard.run("Render extras", null, () -> RenderExtrasEvents.worldLast(partialTicks));
     }
