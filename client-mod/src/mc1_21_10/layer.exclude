@@ -19,8 +19,6 @@ resources/assets/duskclient/shaders/post/accumulation_mix.fsh
 # The BactroMod ports target the 1.21.11+ renderer (SubmitNodeCollector,
 # FogEnvironment, the permission checks); older targets keep vanilla here.
 java/dev/dusk/client/mixin/TotemPopMixin.java
-java/dev/dusk/client/mixin/GlintShaderMixin.java
-java/dev/dusk/client/mixin/GlintColorMixin.java
 java/dev/dusk/client/mixin/itemphysics/**
 java/dev/dusk/client/render/ItemPhysicsState.java
 java/dev/dusk/client/mixin/DamageArmorMixin.java

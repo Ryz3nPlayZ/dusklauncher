@@ -3,6 +3,8 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "GlintColorMixin",
+    "GlintShaderMixin",
     "nametag.NametagStateMixin",
     "nametag.NametagScaleMixin",
     "nametag.NametagRenderMixin",
