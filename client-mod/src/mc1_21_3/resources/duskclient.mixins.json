@@ -3,6 +3,9 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "chat.ChatLinesInvoker",
+    "chat.ChatCopyMixin",
+    "chat.ChatCopyLinesMixin",
     "tweaks.BossLayoutMixin",
     "qol.ItemCooldownsMixin",
     "tweaks.BackgroundFpsMixin",

@@ -36,8 +36,8 @@ resources/assets/duskclient/shaders/post/color_saturation.fsh
 # carries a stub MediaBackend instead.
 java/dev/dusk/client/media/impl/**
 java/dev/dusk/client/mixin/media/**
-# Chat copy hit-tests through 1.21.11's ActiveTextCollector and GuiMessage.splitLines.
-java/dev/dusk/client/mixin/chat/ChatCopy*.java
+# Chat Copy: older targets hit-test through ChatComponent (ChatLinesInvoker), not
+# 1.21.11's ActiveTextCollector finder.
 java/dev/dusk/client/modules/misc/ChatLineFinder.java
 
 # Custom skies: the older targets' SkyGpu reads RenderPipelines' public snippet directly.
