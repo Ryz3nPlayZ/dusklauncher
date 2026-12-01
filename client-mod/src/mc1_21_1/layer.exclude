@@ -12,3 +12,4 @@ java/dev/dusk/client/mixin/capes/**
 # 1.21–1.21.1 have no LivingEntityRenderState; DamageOverlayMixin reads the entity instead
 java/dev/dusk/client/mixin/DamageStateMixin.java
 java/dev/dusk/client/render/DamageTintState.java
+java/dev/dusk/client/mixin/itemphysics/ItemPhysicsStateMixin.java
