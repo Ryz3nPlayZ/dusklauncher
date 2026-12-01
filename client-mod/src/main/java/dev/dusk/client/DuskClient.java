@@ -362,7 +362,8 @@ public class DuskClient implements ClientModInitializer {
         SocialNotifier.start();
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (screen instanceof PauseScreen) {
-                addFriendsButton(screen);
+                // Dusk+ has its own Social/Quests/Styles pages; these would open the old Dusk window
+                if (!dev.dusk.client.gui.DuskLobbyScreen.yieldsToDuskPlus()) addFriendsButton(screen);
                 replaceStatsButton(screen);
             }
         });

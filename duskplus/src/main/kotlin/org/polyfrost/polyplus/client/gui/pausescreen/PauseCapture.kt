@@ -130,7 +130,7 @@ internal class PauseCapture(private val vanilla: PauseScreen) {
     }
 
     private fun isWorldOptions(widget: AbstractWidget): Boolean =
-        (widget.message.contents as? TranslatableContents)?.key == WORLD_OPTIONS_KEY
+        (widget.message.contents as? TranslatableContents)?.key.let { it == WORLD_OPTIONS_KEY || it == ONECONFIG_PAUSE_KEY }
 
     private fun shownAsRecording(widget: AbstractWidget): Boolean {
         val prefixes = ReplayProviders.available.flatMap { runCatching { it.controlKeyPrefixes }.getOrDefault(emptyList()) }
@@ -295,6 +295,8 @@ internal class PauseCapture(private val vanilla: PauseScreen) {
         const val UNNAMED = "Mod button"
         const val MOD_MENU_KEY = "modmenu.title"
         const val WORLD_OPTIONS_KEY = "options.worldOptions.button"
+        /** OneConfig 1.10+ adds its own pause icon; the Mods row already opens OneConfig. */
+        const val ONECONFIG_PAUSE_KEY = "oneconfig.pause_menu.open"
         const val MOD_MENU_PACKAGE = "com.terraformersmc.modmenu."
         val VANILLA_QUIT_KEYS = setOf("menu.returnToMenu", "menu.disconnect", "gui.toTitle")
         //? if = 1.8.9 {
