@@ -1,6 +1,7 @@
 package dev.dusk.client.media;
 
 import dev.dusk.client.util.GlFence;
+import net.minecraft.client.render.platform.GLX;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.opengl.ARBFramebufferObject;
@@ -82,8 +83,11 @@ final class FrameGrab {
         return failed;
     }
 
-    /** Starts the readback of what is on the bound framebuffer. @return false when nothing was read */
-    boolean grab(long slot) {
+    /**
+     * Starts the readback of {@code source} (the game's frame buffer, or 0 for
+     * whatever is bound). @return false when nothing was read
+     */
+    boolean grab(long slot, int source) {
         if (failed || released || count == RING) return false;
         int i = (head + count) % RING;
         boolean fresh = pbo[i] == 0;
@@ -97,7 +101,13 @@ final class FrameGrab {
             scissor = GL11.glIsEnabled(GL11.GL_SCISSOR_TEST);
             if (scissor) GL11.glDisable(GL11.GL_SCISSOR_TEST);
             if (!scaleChecked) while (GL11.glGetError() != GL11.GL_NO_ERROR) { /* someone else's */ }
-            shrink(readWas);
+            shrink(source != 0 ? source : readWas);
+        }
+        // mods that present the game's frame buffer themselves (slipstream) never draw it to the window
+        int boundWas = -1;
+        if (scaleMode == NONE && source != 0) {
+            boundWas = GL11.glGetInteger(GL30.GL_FRAMEBUFFER_BINDING);
+            GLX.bindFramebuffer(GLX.GL_FRAMEBUFFER, source);
         }
 
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, pbo[i]);
@@ -105,6 +115,7 @@ final class FrameGrab {
         // BGRA in this order is what the driver holds, so the read is a plain copy
         GL11.glReadPixels(0, 0, w, h, GL12.GL_BGRA, GL12.GL_UNSIGNED_INT_8_8_8_8_REV, 0L);
         GL15.glBindBuffer(GL21.GL_PIXEL_PACK_BUFFER, 0);
+        if (boundWas >= 0) GLX.bindFramebuffer(GLX.GL_FRAMEBUFFER, boundWas);
 
         if (scaleMode != NONE) {
             bindFramebuffer(GL30.GL_READ_FRAMEBUFFER, readWas);

@@ -3,6 +3,8 @@ package dev.dusk.client.media;
 import dev.dusk.client.modules.misc.Clips;
 import dev.dusk.client.util.PerfLog;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.render.pipeline.RenderTarget;
+import net.minecraft.client.render.platform.GLX;
 import net.minecraft.text.LiteralText;
 import net.minecraft.text.Formatting;
 import org.apache.logging.log4j.LogManager;
@@ -296,7 +298,9 @@ public final class ScreenRecorder {
         long slot = s.dueSlot();
         if (slot < 0) return;
         if (grab == null) grab = new FrameGrab(s.inW, s.inH, s.frameW, s.frameH);
-        if (grab.grab(slot)) s.grabbed(slot);
+        RenderTarget fb = Minecraft.getInstance().getRenderTarget();
+        int source = GLX.useFbo() && fb != null ? fb.frameBufferId : 0;
+        if (grab.grab(slot, source)) s.grabbed(slot);
     }
 
     // ---- the keys ----------------------------------------------------------------------
