@@ -61,6 +61,11 @@ Modules
   Packs HUD elements, ported.
 - EvergreenHUD: saturation, block above, custom text, battery and player
   count elements; behaviour only.
+- AppleSkin (The Unlicense, squeek502, https://github.com/squeek502/AppleSkin):
+  the saturation and exhaustion overlays, the held-food hunger and health
+  previews and the HUD icons texture, ported to 1.8.9 with its regen rules
+  (modules/render/HungerInfo.java, mixin/HungerHudMixin.java,
+  assets/duskclient/textures/hud/appleskin_icons.png).
 - Compact Chat (MIT, Copyright (c) 2025 Caoimhe Byrne,
   https://github.com/caoimhebyrne/compact-chat): the occurrence counting, the
   removal of the earlier copy and its options, ported in
