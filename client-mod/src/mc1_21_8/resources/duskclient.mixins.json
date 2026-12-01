@@ -3,6 +3,12 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "WeatherTickMixin",
+    "WeatherSkyMixin",
+    "WeatherRenderMixin",
+    "WeatherFogMixin",
+    "WeatherAttributesMixin",
+    "TimeChangerMixin",
     "FogMixin",
     "lobby.LobbyBackgroundMixin",
     "lobby.PanoramaCaptureMixin",

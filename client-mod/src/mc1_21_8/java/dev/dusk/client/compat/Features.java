@@ -10,7 +10,7 @@ public final class Features {
     private Features() {}
 
     private static final Set<String> PORTED = Set.of(
-            "fogcontrol");
+            "fogcontrol", "timechanger", "weatherchanger");
 
     public static boolean has(String id) {
         return PORTED.contains(id);
