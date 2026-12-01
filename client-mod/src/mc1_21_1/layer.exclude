@@ -9,3 +9,6 @@ resources/assets/duskclient/post_effect/motion_blur.json
 resources/assets/duskclient/shaders/post/motion_blur.fsh
 # 1.21–1.21.1 draw the physics cape from the entity (no render states)
 java/dev/dusk/client/mixin/capes/**
+# 1.21–1.21.1 have no LivingEntityRenderState; DamageOverlayMixin reads the entity instead
+java/dev/dusk/client/mixin/DamageStateMixin.java
+java/dev/dusk/client/render/DamageTintState.java

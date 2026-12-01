@@ -3,6 +3,10 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "OverlayTextureMixin",
+    "DamageOverlayMixin",
+    "DamageEventMixin",
+    "AnimatePacketMixin",
     "ItemInHandMixin",
     "KeyboardDebugMixin",
     "GameModeSwitcherMixin",
