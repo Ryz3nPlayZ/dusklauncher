@@ -9,13 +9,9 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.FontDescription;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextColor;
-import net.minecraft.resources.Identifier;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
@@ -46,7 +42,7 @@ public final class NametagHooks {
 
     /** The Dusk mark, one glyph of the duskclient:badge bitmap font. */
     private static final Component DUSK_BADGE = Component.literal("\uE000").withStyle(style -> style
-            .withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath("duskclient", "badge")))
+            .withFont(NametagFont.BADGE)
             .withColor(ChatFormatting.WHITE));
 
     private static Object lastWidthText;
@@ -75,13 +71,13 @@ public final class NametagHooks {
      * per-kind F1 rules, and the inventory preview. Decided per entity at
      * extract time, so each state carries its own answer into the submit pass.
      */
-    public static boolean keepNametag(Entity entity, EntityRenderState state) {
+    public static boolean keepNametag(Entity entity, boolean avatar) {
         Nametags n = Nametags.active();
         if (n == null) return true;
         if (n.removeNametags.get()) return false;
         Minecraft mc = Minecraft.getInstance();
         if (Compat.hudHidden(mc) && hiddenInF1(n, entity)) return false;
-        return n.showInInventory.get() || !(state instanceof AvatarRenderState) || !inventoryOpen(mc);
+        return n.showInInventory.get() || !avatar || !inventoryOpen(mc);
     }
 
     /** The nametag with the Dusk mark in front when the player uses Dusk, else unchanged. */

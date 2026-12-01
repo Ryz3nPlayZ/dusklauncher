@@ -43,6 +43,11 @@ public final class Compat {
         return mc.screen;
     }
 
+    /** Whether F1 has hidden the HUD (and with it, vanilla nametags). */
+    public static boolean hudHidden(Minecraft mc) {
+        return !Minecraft.renderNames();
+    }
+
     public static Screen optionsScreen(Screen parent, Minecraft mc) {
         return new OptionsScreen(parent, mc.options);
     }

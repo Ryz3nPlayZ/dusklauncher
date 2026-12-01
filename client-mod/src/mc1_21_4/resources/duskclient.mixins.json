@@ -3,6 +3,10 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "${java_level}",
   "client": [
+    "nametag.NametagStateMixin",
+    "nametag.NametagScaleMixin",
+    "nametag.NametagRenderMixin",
+    "nametag.NametagLivingMixin",
     "StuckStingerMixin",
     "StuckArrowMixin",
     "HitboxLineWidthMixin",

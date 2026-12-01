@@ -2,6 +2,7 @@ package dev.dusk.client.mixin.nametag;
 
 import dev.dusk.client.render.nametag.NametagHooks;
 import net.minecraft.client.renderer.entity.EntityRenderer;
+import net.minecraft.client.renderer.entity.state.AvatarRenderState;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
 import net.minecraft.world.entity.Entity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -22,6 +23,6 @@ public abstract class NametagStateMixin {
     @Inject(method = "extractRenderState", at = @At("RETURN"))
     private void duskclient$filterNametag(Entity entity, EntityRenderState state, float partialTick, CallbackInfo ci) {
         if (state.nameTag == null) return;
-        state.nameTag = NametagHooks.keepNametag(entity, state) ? NametagHooks.badged(entity, NametagHooks.withHealth(entity, state.nameTag)) : null;
+        state.nameTag = NametagHooks.keepNametag(entity, state instanceof AvatarRenderState) ? NametagHooks.badged(entity, NametagHooks.withHealth(entity, state.nameTag)) : null;
     }
 }
