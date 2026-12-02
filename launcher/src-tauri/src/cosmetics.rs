@@ -488,7 +488,7 @@ pub struct ModelCatalog {
 
 /// The selected instance first, then the most recently played, that has the
 /// catalog unpacked.
-fn catalog_root(state: &AppState) -> Option<(String, PathBuf)> {
+pub(crate) fn catalog_root(state: &AppState) -> Option<(String, PathBuf)> {
     let selected = state.settings.lock().unwrap().selected_profile_id.clone();
     let store = state.profiles.lock().unwrap();
     let mut profiles: Vec<_> = store.profiles.iter().collect();
