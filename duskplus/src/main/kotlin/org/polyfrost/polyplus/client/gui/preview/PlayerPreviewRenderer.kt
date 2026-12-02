@@ -266,6 +266,18 @@ object PlayerPreviewRenderer {
         previewEmoteController.stop()
     }
 
+    // a capture asking for one emote's still (an emote tile's art) poses it instead of the stage's emote
+    private var stillEmote: EmoteController? = null
+
+    private fun stageEmote(): EmoteController = stillEmote ?: previewEmoteController.also { settlePreviewEmote() }
+
+    private inline fun posedFor(source: PlayerPreviewSource, draw: () -> Unit) {
+        val still = (source as? PlayerPreviewSource.Override)?.emoteStill ?: return draw()
+        // a clock that never moves holds the emote on the one frame
+        stillEmote = EmoteController().apply { clock = { 0L }; play(still.emote); clock = { still.atMs } }
+        try { draw() } finally { stillEmote = null }
+    }
+
     // an emote that ends by itself starts again in a preview after the time its settings give
     private fun settlePreviewEmote() {
         val emote = previewEmote ?: return
@@ -277,7 +289,7 @@ object PlayerPreviewRenderer {
     /** The preview's emote for the model hook when [entity] is the preview player, else null. */
     @JvmStatic
     fun previewEmoteFor(entity: Any?): EmoteController? =
-        if (entity != null && isLegacyPreview(entity)) previewEmoteController.also { settlePreviewEmote() } else null
+        if (entity != null && isLegacyPreview(entity)) stageEmote() else null
 
     // 1.21.1 has no render states, so its model reads the emote off the entity it draws
     //? if < 1.21.4 {
@@ -367,7 +379,7 @@ object PlayerPreviewRenderer {
         val w = widthPx.coerceAtMost(MAX_DIM)
         val h = heightPx.coerceAtMost(MAX_DIM)
         ClientPlatform.runOnMain {
-            runCatching { renderAndReadback(source, yawDeg, pitchDeg, w, h, modelScale, verticalAnchor, key) }
+            runCatching { posedFor(source) { renderAndReadback(source, yawDeg, pitchDeg, w, h, modelScale, verticalAnchor, key) } }
                 .onFailure { LOG.error("[preview] capture failed", it) }
         }
         return latestByKey[key]
@@ -375,7 +387,7 @@ object PlayerPreviewRenderer {
         /*val w = widthPx.coerceAtMost(LEGACY_MAX_DIM)
         val h = heightPx.coerceAtMost(LEGACY_MAX_DIM)
         ClientPlatform.runOnMain {
-            runCatching { renderLegacy(source, yawDeg, w, h, modelScale, verticalAnchor, key) }
+            runCatching { posedFor(source) { renderLegacy(source, yawDeg, w, h, modelScale, verticalAnchor, key) } }
                 .onFailure { LEGACY_LOG.error("[preview] legacy capture failed", it) }
         }
         return latestByKey[key]
@@ -939,7 +951,7 @@ object PlayerPreviewRenderer {
     //? if >= 1.21.10 {
     private fun directState(skin: PlayerSkin): AvatarRenderState = AvatarRenderState().apply {
         (this as? AvatarEmoteRenderAccess)
-            ?.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
+            ?.`polyplus$bindEmoteController`(stageEmote())
         applyModCompat(this)
         this.skin = skin
         mainArm = HumanoidArm.RIGHT
@@ -960,7 +972,7 @@ object PlayerPreviewRenderer {
     //?} else {
     /*private fun directState(skin: PlayerSkin): AvatarRenderState = AvatarRenderState().apply {
         (this as? AvatarEmoteRenderAccess)
-            ?.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
+            ?.`polyplus$bindEmoteController`(stageEmote())
         applyModCompat(this)
         this.skin = skin
         showHat = true
@@ -1312,7 +1324,7 @@ object PlayerPreviewRenderer {
     }
 
     private fun legacyState(skin: PlayerSkin, yawDeg: Float): PlayerRenderState = PlayerRenderState().apply {
-        (this as? AvatarEmoteRenderAccess)?.`polyplus$bindEmoteController`(previewEmoteController.also { settlePreviewEmote() })
+        (this as? AvatarEmoteRenderAccess)?.`polyplus$bindEmoteController`(stageEmote())
         applyModCompat(this)
         this.skin = skin
         showHat = true

@@ -112,9 +112,9 @@ internal fun WorldInviteBanner(invite: SessionInvite) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
-            .clip(SocialPanelShape)
-            .background(warning.copy(alpha = 0.12f))
-            .border(SocialBorderWidth, warning, SocialPanelShape)
+            .clip(SocialRowShape)
+            .background(warning.copy(alpha = 0.08f))
+            .border(SocialBorderWidth, warning.copy(alpha = 0.3f), SocialRowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -347,9 +347,9 @@ private fun InviteMessageCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 2.dp)
-            .clip(SocialPanelShape)
-            .background(warning.copy(alpha = 0.12f))
-            .border(SocialBorderWidth, warning, SocialPanelShape)
+            .clip(SocialRowShape)
+            .background(warning.copy(alpha = 0.08f))
+            .border(SocialBorderWidth, warning.copy(alpha = 0.3f), SocialRowShape)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

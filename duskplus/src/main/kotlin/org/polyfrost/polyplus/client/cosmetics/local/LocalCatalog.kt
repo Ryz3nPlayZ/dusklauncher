@@ -30,6 +30,8 @@ import org.polyfrost.polyplus.client.cosmetics.CosmeticService
 import org.polyfrost.polyplus.client.bedrock.render.BedrockBoneRenderer
 import org.polyfrost.polyplus.client.dusk.DuskBridge
 import org.polyfrost.polyplus.client.emotes.Emote
+import org.polyfrost.polyplus.client.emotes.effects.EmoteEffect
+import org.polyfrost.polyplus.client.emotes.rig.EmoteRig
 import org.polyfrost.polyplus.privacy.PrivacyConsent
 import org.polyfrost.polyplus.client.cosmetics.assets.RemoteTextures
 import org.polyfrost.polyplus.client.cosmetics.assets.DiskAssetReader
@@ -422,15 +424,30 @@ internal object LocalCatalog {
     /** Builds what the emote player runs for one emote, or null if its files cannot be read. */
     fun loadEmote(id: Int): Emote? {
         val emote = emoteById[id] ?: return null
-        val built = LocalEmoteFiles.build(emote, id) { name ->
+        val partOf = { name: String ->
             LocalGeometry.PART_BY_NAME[name]?.let(PlayerModelBone::fromBedrockNameOrNull)
                 ?: PlayerModelBone.fromBedrockNameOrNull(name)
-        } ?: return null
+        }
+        val built = LocalEmoteFiles.build(emote, id, partOf) ?: return null
+        val effects = emoteProps(emote, id, partOf)
         LOGGER.info(
-            "Local emote loaded: {} ({}): {} clip(s) [{}], {} rig bone(s)",
+            "Local emote loaded: {} ({}): {} clip(s) [{}], {} rig bone(s), {} prop(s)",
             emote.key, emote.name, built.clips.size, built.clips.joinToString { it.animation.name }, built.rig?.boneCount,
+            effects.sumOf { it.model.attachments.size },
         )
-        return built
+        return if (effects.isEmpty()) built else built.copy(effects = effects)
+    }
+
+    /** the things an emote holds (a cup, a coin), drawn where its rig puts them; textured from its own png */
+    private fun emoteProps(emote: LocalEmote, id: Int, partOf: (String) -> PlayerModelBone?): List<EmoteEffect> {
+        val texture = emote.folder.resolve("${emote.key}.texture.png")
+        if (!Files.isRegularFile(texture)) return emptyList()
+        val geometry = emote.rig ?: Files.newInputStream(emote.rigFile).use(BedrockGeometryParser::parse)
+        val props = EmoteRig.props(geometry, partOf) ?: return emptyList()
+        val (width, height) = DiskAssetReader.pngSize(texture) ?: return emptyList()
+        val sized = props.copy(description = props.description.copy(textureWidth = width, textureHeight = height))
+        val textureId = Identifier.fromNamespaceAndPath(PolyPlusConstants.ID, "local/$id/emote_texture")
+        return listOf(EmoteEffect(RemoteTextures.register(textureId, texture), BedrockEffectModel.loose(sized)))
     }
 
     /**

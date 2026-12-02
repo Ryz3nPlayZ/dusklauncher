@@ -30,6 +30,8 @@ import org.polyfrost.compose.render.PolyBitmap
 import org.polyfrost.polyplus.client.cosmetics.CosmeticAssetCache
 import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewRenderer
 import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewSource
+import org.polyfrost.polyplus.client.gui.preview.EmoteStill
+import org.polyfrost.polyplus.client.cosmetics.CosmeticEquipment
 import org.polyfrost.polyplus.client.gui.preview.PreviewSkin
 import org.polyfrost.polyplus.client.gui.wardrobe.BACK_YAW_DEG
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticUiItem
@@ -48,7 +50,7 @@ private const val ALPHA_FLOOR = 0.04f
 private const val FILL = 0.9f
 private const val CACHE_LIMIT = 48
 
-private class Portrait(val image: ImageBitmap, val offset: IntOffset, val size: IntSize)
+internal class Portrait(val image: ImageBitmap, val offset: IntOffset, val size: IntSize)
 
 private class Framing(val yaw: Float, val scale: Float, val anchor: Float)
 
@@ -174,7 +176,11 @@ internal fun bareSkin(): PreviewSkin = BareSkin.skin
 @Composable
 internal fun CosmeticArt(item: CosmeticUiItem, variantId: Int?, modifier: Modifier) {
     val id = item.artId(variantId) ?: item.variants.firstOrNull()?.id
-    if (id == null || item.type == CosmeticType.Emote) {
+    if (id != null && item.type == CosmeticType.Emote) {
+        EmoteArt(item, id, modifier)
+        return
+    }
+    if (id == null) {
         ItemArt(item, variantId, modifier)
         return
     }
@@ -197,7 +203,40 @@ internal fun CosmeticArt(item: CosmeticUiItem, variantId: Int?, modifier: Modifi
     Canvas(modifier) { drawFitted(shown) }
 }
 
-private fun DrawScope.drawFitted(portrait: Portrait) {
+/** you, held halfway through the emote's main clip */
+@Composable
+private fun EmoteArt(item: CosmeticUiItem, id: Int, modifier: Modifier) {
+    EmoteStillArt(id, modifier) { ItemArt(item, null, modifier) }
+}
+
+@Composable
+internal fun EmoteStillArt(id: Int, modifier: Modifier, fallback: @Composable () -> Unit = { Box(modifier) }) {
+    val portrait = remember(id) { mutableStateOf(cachedEmoteStill(id)) }
+    LaunchedEffect(id) {
+        if (portrait.value == null) portrait.value = captureEmoteStill(id)
+    }
+    val shown = portrait.value ?: return fallback()
+    Canvas(modifier) { drawFitted(shown) }
+}
+
+internal fun cachedEmoteStill(id: Int): Portrait? = Portraits.cached("emote-$id")
+
+internal suspend fun captureEmoteStill(id: Int): Portrait? {
+    cachedEmoteStill(id)?.let { return it }
+    if (!CosmeticAssetCache.ensureEmoteLoaded(id)) return null
+    val emote = CosmeticAssetCache.getEmote(id) ?: return null
+    // the last clip is the one an emote settles into; a sequence would start it over at its first frame
+    val clip = emote.clips.last().animation
+    val still = EmoteStill(emote.copy(animation = clip, sequence = emptyList(), blendInMs = 0f), STILL_LEAD_MS + (clip.lengthTicks * 25f).toLong())
+    val source = PlayerPreviewSource.Override(CosmeticEquipment(), emoteStill = still)
+    return withContext(Dispatchers.Default) { Portraits.capture("emote-$id", source, EMOTE_FRAMING) }
+}
+
+// past the 140 ms the emote takes to settle in
+private const val STILL_LEAD_MS = 150L
+private val EMOTE_FRAMING = Framing(FRONT_YAW_DEG, 0.42f, 0.52f)
+
+internal fun DrawScope.drawFitted(portrait: Portrait) {
     val scale = min(size.width / portrait.size.width, size.height / portrait.size.height) * FILL
     val width = (portrait.size.width * scale).roundToInt()
     val height = (portrait.size.height * scale).roundToInt()

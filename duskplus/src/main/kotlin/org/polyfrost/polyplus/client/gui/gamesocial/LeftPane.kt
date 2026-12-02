@@ -145,10 +145,10 @@ internal fun LeftPane(
         }
         val body = Modifier.fillMaxWidth().weight(1f)
         when {
-            list.query.isNotBlank() -> SearchResults(state, list, snapshot, tab != LeftTab.Friends, body)
+            list.query.isNotBlank() -> SearchResults(state, list, snapshot, tab != LeftTab.Friends, inset.then(body))
             tab == LeftTab.Friends -> FriendsBody(window, state, snapshot, body)
             tab == LeftTab.Groups -> GroupsBody(state, list, snapshot, body)
-            else -> ThreadList(state, list, snapshot, body)
+            else -> ThreadList(state, list, snapshot, inset.then(body))
         }
         VoiceStrip(window)
     }
@@ -352,7 +352,7 @@ private fun GroupsBody(state: SocialPageState, list: SocialListState, snapshot: 
             enabled = true,
             size = ControlSize.Large,
         )
-        ThreadList(state, list, snapshot, Modifier.fillMaxWidth().weight(1f))
+        ThreadList(state, list, snapshot, Modifier.padding(horizontal = Inset).fillMaxWidth().weight(1f))
     }
 }
 

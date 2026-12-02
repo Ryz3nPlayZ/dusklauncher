@@ -66,6 +66,7 @@ import org.polyfrost.polyplus.client.gui.lobbyshell.panel
 import org.polyfrost.polyplus.client.gui.preview.PlayerPreview
 import org.polyfrost.polyplus.client.gui.preview.PlayerPreviewSource
 import org.polyfrost.polyplus.client.gui.rememberRemoteImage
+import org.polyfrost.polyplus.client.emotes.EmoteWheels
 import org.polyfrost.polyplus.client.gui.wardrobe.BACK_YAW_DEG
 import org.polyfrost.polyplus.client.gui.wardrobe.CosmeticUiItem
 import org.polyfrost.polyplus.client.gui.wardrobe.RackGroup
@@ -203,7 +204,8 @@ private val CONFLICT_COLOR = Color(0xFFF5C451)
 @Composable
 private fun SlotRow(slot: RailSlot, active: Boolean, requester: FocusRequester, onClick: () -> Unit) {
     val theme = OneConfigTheme.current
-    val name = slot.name
+    val wheel = if (slot.type == CosmeticType.Emote) EmoteWheels.slots().filterNotNull() else null
+    val name = slot.name ?: wheel?.takeIf { it.isNotEmpty() }?.let { "${it.size} of ${EmoteWheels.SLOT_COUNT} emotes" }
     Row(
         Modifier
             .fillMaxWidth()
@@ -220,6 +222,7 @@ private fun SlotRow(slot: RailSlot, active: Boolean, requester: FocusRequester, 
             when {
                 item != null -> CosmeticArt(item, item.equippedVariantId, Modifier.fillMaxSize().padding(2.dp))
                 cape != null -> MojangCapeArt(cape, Modifier.fillMaxSize())
+                !wheel.isNullOrEmpty() -> EmoteStillArt(wheel.first(), Modifier.fillMaxSize()) { SlotPlaceholder() }
                 else -> SlotPlaceholder()
             }
         }
