@@ -980,6 +980,9 @@ pub async fn install_and_launch(
             }
         }
         if p.loader == Loader::Ornithe {
+            // the 1.8.9 Dusk build signs in with the launcher's cached session and wears the same loadout
+            p.jvm_args.push(format!("-Ddusk.api={}", crate::dusk::api_base()));
+            p.jvm_args.push(format!("-Ddusk.loadout={}", crate::cosmetics::loadout_path(&state.data_dir).display()));
             let mut add_mods: Vec<std::path::PathBuf> = ornithe_pylon.into_iter().collect();
             add_mods.extend(ornithe_dusk);
             add_mods.extend(dusk_plus.iter().cloned());

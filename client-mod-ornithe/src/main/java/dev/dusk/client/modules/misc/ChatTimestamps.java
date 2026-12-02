@@ -40,6 +40,8 @@ public class ChatTimestamps extends Module {
     public static Text decorate(Text content, int ageTicks) {
         ChatTimestamps m = instance;
         if (m == null || !m.enabled()) return content;
+        // servers space their chat with blank and struck-through lines; a lone time there reads as a lost message
+        if (Formatting.strip(content.getString()).isBlank()) return content;
         long arrived = System.currentTimeMillis() - Math.max(0, ageTicks) * 50L;
         Text ts = new LiteralText(m.formatter().format(new Date(arrived)));
         ts.getStyle().setColor(Formatting.GRAY);

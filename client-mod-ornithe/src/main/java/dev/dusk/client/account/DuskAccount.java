@@ -18,8 +18,8 @@ import java.util.HexFormat;
  * The Dusk cosmetics service as the signed-in player (what the launcher's
  * dusk.rs does): sign-in by joining a random server id at Mojang's session
  * server, then authenticated calls (friends, messages). Shares
- * the launcher's token cache in its data directory. 1.8.9 has no cosmetics
- * backend yet, so only what Dusk+'s social pages call is here.
+ * the launcher's token cache in its data directory, and publishes the
+ * loadout Dusk+ wears.
  * Offline play (no Mojang session) signs in with its name and the
  * launcher's device key instead. Blocking; worker threads only.
  */
@@ -45,6 +45,24 @@ public final class DuskAccount {
     /** An authenticated JSON call to the Dusk service (friends, messages, outfits...). */
     public static JsonElement api(String method, String path, @Nullable JsonElement body) throws IOException {
         return call(method, path, body);
+    }
+
+    /** Publish {@code loadout} (absent slots are unequipped) and keep the launcher's copy in step. */
+    public static java.util.Map<String, JsonElement> publish(java.util.Map<String, JsonElement> loadout) throws IOException {
+        JsonObject body = new JsonObject();
+        loadout.forEach(body::add);
+        JsonElement saved = call("PUT", "/v1/me/loadout", body);
+        java.util.Map<String, JsonElement> out = new java.util.LinkedHashMap<>();
+        if (saved != null && saved.isJsonObject()) saved.getAsJsonObject().entrySet().forEach(e -> out.put(e.getKey(), e.getValue()));
+        Path dir = dataDir();
+        if (dir != null && saved != null) {
+            try {
+                Files.write(dir.resolve("cosmetics.json"), saved.toString().getBytes(StandardCharsets.UTF_8));
+            } catch (IOException ignored) {
+                // the launcher refetches from the service anyway
+            }
+        }
+        return out;
     }
 
     /**
@@ -104,7 +122,8 @@ public final class DuskAccount {
         return access == null || access.length() < 20;
     }
 
-    private static String signIn() throws IOException {
+    // one at a time: Mojang keeps only the last joined server id, so overlapping sign-ins fail each other
+    private static synchronized String signIn() throws IOException {
         Minecraft mc = Minecraft.getInstance();
         if (offline()) return signInOffline(mc);
         String access = mc.getSession().getAccessToken();

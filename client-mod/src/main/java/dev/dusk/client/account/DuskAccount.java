@@ -174,7 +174,8 @@ public final class DuskAccount {
         return access == null || access.length() < 20;
     }
 
-    private static String signIn() throws IOException {
+    // one at a time: Mojang keeps only the last joined server id, so overlapping sign-ins fail each other
+    private static synchronized String signIn() throws IOException {
         Minecraft mc = Minecraft.getInstance();
         if (offline()) return signInOffline(mc);
         String access = mc.getUser().getAccessToken();

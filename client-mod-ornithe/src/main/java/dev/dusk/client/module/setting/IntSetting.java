@@ -35,6 +35,7 @@ public class IntSetting extends Setting<Integer> {
     public int max() { return max; }
     public int step() { return step; }
     public int decimals() { return decimals; }
+    public String suffix() { return suffix; }
 
     @Override
     public void set(Integer v) {
@@ -46,6 +47,11 @@ public class IntSetting extends Setting<Integer> {
         float f = value;
         for (int i = 0; i < decimals; i++) f /= 10f;
         return f;
+    }
+
+    /** Sets from a real number, rounded to this setting's decimals; the Dusk+ sliders write through this. */
+    public void setFloat(double v) {
+        set((int) Math.round(v * Math.pow(10, decimals)));
     }
 
     public String display() {
