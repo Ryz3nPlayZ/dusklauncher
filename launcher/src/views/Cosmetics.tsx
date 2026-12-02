@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AccessorySwatch from '../components/AccessorySwatch';
 import PlayerRender, { POSES, type AccessoryView, type Pose } from '../components/PlayerRender';
 import SkinSnapshot, { CapeSnapshot } from '../components/SkinSnapshot';
+import { snapshotItem } from '../lib/skinSnapshot';
 import Outfits from '../components/Outfits';
 import PixelGlyph from '../components/px/PixelGlyph';
 import { NavCell, NavLabel, PxBox, PxButton, TT } from '../components/px/Px';
@@ -316,7 +317,6 @@ export default function Cosmetics({
               skin={current ? data[current.name] : null}
               model={modelOf(current ?? undefined)}
               pose={pose}
-              onPose={onPose}
               loadout={loadout}
               loadoutNote={capeNote}
               onSaved={setLoadout}
@@ -798,9 +798,6 @@ const SLOT_NAMES: Record<string, string> = {
   head: 'Hair', pet: 'Pets', top: 'Tops',
 };
 const slotName = (slot: string) => SLOT_NAMES[slot] ?? slot.charAt(0).toUpperCase() + slot.slice(1).replace(/_/g, ' ');
-const TIER_TONE: Record<string, 'dim' | 'green' | 'blue' | 'purple' | 'yellow'> = {
-  COMMON: 'dim', UNCOMMON: 'green', RARE: 'blue', EPIC: 'purple', LEGENDARY: 'yellow',
-};
 /** a look folder's label, as Dusk+ shows and stores it ("dark_blue" → "Dark blue") */
 const lookLabel = (folder: string) => {
   const t = folder.replace(/_/g, ' ').trim();
@@ -824,7 +821,6 @@ function CatalogWardrobe({
   skin,
   model,
   pose,
-  onPose,
   loadout,
   loadoutNote,
   onSaved,
@@ -832,7 +828,6 @@ function CatalogWardrobe({
   skin: string | null;
   model: SkinModel | undefined;
   pose: Pose;
-  onPose: (p: Pose) => void;
   loadout: Loadout | null;
   loadoutNote: string | null;
   onSaved: (l: Loadout) => void;
@@ -841,6 +836,7 @@ function CatalogWardrobe({
   const [note, setNote] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [slot, setSlot] = useState<string | null>(null);
+  const [onlyWorn, setOnlyWorn] = useState(false);
   const [hover, setHover] = useState<CatalogItem | null>(null);
   const [selected, setSelected] = useState<CatalogItem | null>(null);
   const [views, setViews] = useState<Record<string, CatalogView>>({});
@@ -962,126 +958,148 @@ function CatalogWardrobe({
     items.forEach((it) => (c[it.slot] = (c[it.slot] ?? 0) + 1));
     return c;
   }, [items]);
+  // the in-game rail: Head, Body, Back and extras, then anything the catalog adds
+  const groups = useMemo(() => {
+    const known = new Set(RAIL.flatMap((g) => g.slots.map(([s]) => s)));
+    const extra = Object.keys(counts).filter((s) => !known.has(s) && s !== 'icon');
+    return [...RAIL, { title: 'Other', slots: extra.map((s) => [s, slotName(s)] as [string, string]) }]
+      .map((g) => ({ ...g, slots: g.slots.filter(([s]) => counts[s]) }))
+      .filter((g) => g.slots.length);
+  }, [counts]);
+  const labels = useMemo(() => Object.fromEntries(groups.flatMap((g) => g.slots)), [groups]);
+  const open = slot && counts[slot] ? slot : groups[0]?.slots[0]?.[0] ?? null;
+  const wornIn = (s: string) => worn.find((w) => w.item.slot === s);
+  const openWorn = open ? wornIn(open) : undefined;
+  const openLabel = open ? labels[open] ?? slotName(open) : '';
   const q = query.trim().toLowerCase();
   const visible = items.filter(
-    (it) => (!slot || it.slot === slot) && (!q || it.name.toLowerCase().includes(q) || it.key.includes(q)),
+    (it) =>
+      it.slot === open &&
+      (!onlyWorn || wornLook(it)) &&
+      (!q || it.name.toLowerCase().includes(q) || it.key.includes(q)),
   );
   const selLook = selected ? wornLook(selected) : undefined;
 
   return (
-    <div className="wardrobe">
-      <PxBox family="panel" className="viewer">
-        <div className="viewer__stage">
-          <PlayerRender
-            skin={skin}
-            model={model ?? 'auto'}
-            catalog={catalogViews}
-            pose={pose}
-            zoom={0.62}
-            interactive
-            className="viewer__canvas"
-          />
+    <div className="cw">
+      {/* left: what is equipped, slot by slot, as the in-game rail */}
+      <PxBox family="panel" className="cw__rail">
+        <div className="cw__rail-head">
+          <TT size={20}>Equipped</TT>
         </div>
-        <div className="catalog__wearing">
-          {worn.length === 0 ? (
-            <span className="meta">Nothing worn</span>
-          ) : (
-            worn.map(({ item }) => (
-              <button
-                key={item.slot}
-                className="browse__chip catalog__chip"
-                title={`Take off ${item.name}`}
-                onClick={() => takeOff(item)}
-              >
-                {item.name} <span aria-hidden>×</span>
-              </button>
-            ))
+        <div className="cw__rail-list scroll">
+          {groups.map((g) => (
+            <div key={g.title} className="cw__group">
+              <span className="cw__group-title">{g.title}</span>
+              {g.slots.map(([s, label]) => {
+                const w = wornIn(s);
+                return (
+                  <button
+                    key={s}
+                    className={`cw__slot${open === s ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setSlot(s);
+                      setQuery('');
+                    }}
+                  >
+                    <span className="cw__slot-art">
+                      {w ? <ItemThumb item={w.item} variant={w.variant} /> : <span className="cw__plus">+</span>}
+                    </span>
+                    <span className="cw__slot-text">
+                      <span className="cw__slot-name">{label}</span>
+                      <span className={`cw__slot-worn${w ? ' is-on' : ''}`}>{w ? w.item.name : 'Empty'}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+          {catalog && items.length === 0 && (
+            <span className="meta">
+              No instance has the catalog yet. Start an instance with Dusk+ once and it is downloaded there.
+            </span>
           )}
         </div>
       </PxBox>
 
-      <div className="win win--inner wardrobe__gallery">
-        <div className="win__bar">
-          <NavCell label={pose} onClick={() => onPose(POSES[(POSES.indexOf(pose) + 1) % POSES.length])} />
-          <div className="win__fill" />
-          <NavLabel keep label={catalog?.instance ? `From ${catalog.instance}` : 'Catalog'} />
-        </div>
-        <div className="win__body catalog">
-          <div className="catalog__filters">
-            <PxBox family="panel" height="md" className="search">
-              <PixelGlyph glyph="search" size={26} color="var(--text-3)" />
-              <input
-                className="input"
-                placeholder={`Search ${items.length} items`}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </PxBox>
-            <div className="catalog__chips">
-              {[null, ...Object.keys(counts)].map((s) => (
-                <button
-                  key={s ?? 'all'}
-                  className={`browse__chip catalog__chip${slot === s ? ' is-active' : ''}`}
-                  onClick={() => setSlot(s)}
-                >
-                  {s ? slotName(s) : 'All'} {s ? counts[s] : items.length}
+      {/* centre: you, wearing it all */}
+      <div className="cw__stage">
+        <PlayerRender
+          skin={skin}
+          model={model ?? 'auto'}
+          catalog={catalogViews}
+          pose={pose}
+          zoom={0.72}
+          interactive
+          className="viewer__canvas"
+        />
+      </div>
+
+      {/* right: the open slot's drawer */}
+      {open && (
+        <PxBox family="panel" className="cw__drawer">
+          <div className="cw__drawer-head">
+            <TT size={20} keep>
+              {openLabel}
+            </TT>
+            <div className="cw__drawer-worn">
+              <span className="meta">{openWorn ? openWorn.item.name : 'Nothing equipped'}</span>
+              {openWorn && (
+                <button className="browse__chip catalog__chip" onClick={() => takeOff(openWorn.item)}>
+                  Take off
                 </button>
-              ))}
+              )}
             </div>
           </div>
+          <PxBox family="panel" height="md" className="search cw__search">
+            <PixelGlyph glyph="search" size={22} color="var(--text-3)" />
+            <input
+              className="input"
+              placeholder={`Search ${openLabel.toLowerCase()}`}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </PxBox>
+          <div className="cw__seg" role="tablist">
+            {(['All', 'Equipped'] as const).map((f) => (
+              <button
+                key={f}
+                role="tab"
+                aria-selected={onlyWorn === (f === 'Equipped')}
+                className={`cw__seg-btn${onlyWorn === (f === 'Equipped') ? ' is-active' : ''}`}
+                onClick={() => setOnlyWorn(f === 'Equipped')}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
 
-          <div className="skin-grid catalog__grid scroll">
+          <div className="cw__grid scroll">
             {visible.map((it) => {
-              const on = !!wornLook(it);
+              const look = wornLook(it);
               return (
-                <PxBox
+                <button
                   key={`${it.slot}/${it.key}`}
-                  family={on ? 'green' : selected === it ? 'accent' : 'panel'}
-                  className="skin-tile"
-                  role="checkbox"
-                  aria-checked={on}
-                  tabIndex={0}
-                  title={`${slotName(it.slot)} · ${it.tier.toLowerCase()}`}
+                  className={`cw__tile${look ? ' is-on' : ''}${selected === it ? ' is-sel' : ''}`}
+                  aria-pressed={!!look}
+                  title={`${it.name} · ${it.tier.toLowerCase()}${look ? ' · click to take off' : ''}`}
                   onClick={() => click(it)}
-                  onKeyDown={(e) => e.key === 'Enter' && click(it)}
                   onMouseEnter={() => setHover(it)}
                   onMouseLeave={() => setHover((h) => (h === it ? null : h))}
                 >
-                  <div className="skin-tile__stage catalog__glyph">
-                    {it.name
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((w) => w.charAt(0))
-                      .join('')}
-                  </div>
-                  <span className="skin-tile__name">
-                    <TT size={16} tone={on ? 'green' : 'dim'} keep>
-                      {it.name}
-                    </TT>
+                  <span className="cw__tile-art">
+                    <ItemThumb item={it} variant={look?.variant ?? it.variants[0] ?? null} />
                   </span>
-                  <span className="catalog__meta">
-                    <TT size={13} tone={TIER_TONE[it.tier] ?? 'dim'}>
-                      {it.tier}
-                    </TT>
-                    {it.variants.length > 1 && (
-                      <span className="catalog__dots" title={`${it.variants.length} looks`}>
-                        {it.variants.slice(0, 6).map((v) => (
-                          <i key={v} />
-                        ))}
-                      </span>
-                    )}
-                  </span>
-                </PxBox>
+                  <span className="cw__tile-name">{it.name}</span>
+                </button>
               );
             })}
-            {catalog && items.length === 0 && (
-              <span className="meta wardrobe__note" style={{ gridColumn: '1 / -1' }}>
-                No instance has the catalog yet. Start an instance with Dusk+ once and it is downloaded there.
-              </span>
+            {visible.length === 0 && (
+              <span className="meta cw__empty">{onlyWorn ? 'Nothing equipped here.' : 'No matches.'}</span>
             )}
           </div>
 
-          {selected && selected.variants.length > 1 && (
+          {selected && selected.slot === open && selected.variants.length > 1 && (
             <div className="catalog__chips catalog__looks">
               <span className="meta">{selected.name}:</span>
               {selected.variants.map((v) => (
@@ -1095,11 +1113,48 @@ function CatalogWardrobe({
               ))}
             </div>
           )}
-          {(note ?? (loadout ? null : loadoutNote)) && (
-            <span className="meta wardrobe__note">{note ?? loadoutNote}</span>
-          )}
-        </div>
-      </div>
+          {(note ?? (loadout ? null : loadoutNote)) && <span className="meta">{note ?? loadoutNote}</span>}
+        </PxBox>
+      )}
     </div>
+  );
+}
+
+/* the in-game rail's groups (RackSlot), by catalog folder */
+const RAIL: { title: string; slots: [string, string][] }[] = [
+  { title: 'Head', slots: [['hat', 'Hats'], ['head', 'Hair and heads'], ['ears', 'Ears and horns'], ['face', 'Face']] },
+  {
+    title: 'Body',
+    slots: [['accessory', 'Accessories'], ['top', 'Tops'], ['arms', 'Arms'], ['pants', 'Legs'], ['shoes', 'Shoes'], ['full_body', 'Full body']],
+  },
+  {
+    title: 'Back and extras',
+    slots: [['back', 'Back'], ['shoulders', 'Shoulders'], ['wings', 'Wings'], ['cape', 'Capes'], ['pet', 'Pets'], ['effect', 'Effects']],
+  },
+];
+
+/** a catalog item drawn on its own (the in-game tile art); initials until it lands or if it can't be drawn */
+function ItemThumb({ item, variant }: { item: CatalogItem; variant: string | null }) {
+  const [png, setPng] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setPng(null);
+    Promise.all([api.readCatalogGeometry(item.slot, item.key, false), api.readCatalogTexture(item.slot, item.key, variant)])
+      .then(([geometry, texture]) => snapshotItem(item.slot, { key: item.key, geometry, texture }))
+      .then((url) => !cancelled && setPng(url))
+      .catch((e) => console.warn('item still failed', item.key, e));
+    return () => {
+      cancelled = true;
+    };
+  }, [item.slot, item.key, variant]);
+  if (png) return <img className="cw__thumb" src={png} alt="" draggable={false} />;
+  return (
+    <span className="cw__glyph">
+      {item.name
+        .split(/\s+/)
+        .slice(0, 2)
+        .map((w) => w.charAt(0))
+        .join('')}
+    </span>
   );
 }

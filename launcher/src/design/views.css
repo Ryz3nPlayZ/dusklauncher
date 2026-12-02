@@ -2920,26 +2920,226 @@
   min-width: 0;
 }
 
-/* WARDROBE: the catalog Dusk+ wears — worn chips under the viewer, then
-   search + slot chips, a denser grid and the selected item's looks */
-.catalog__wearing {
+/* WARDROBE: the catalog Dusk+ wears, laid out as the in-game wardrobe —
+   the Equipped rail, you in the middle, the open slot's drawer */
+.cw {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--gap-sm);
+}
+.cw__rail {
+  flex: 0 0 24%;
+  min-width: calc(260 * var(--u));
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: var(--gap-sm);
+  gap: var(--gap-sm);
+}
+.cw__rail-head {
   flex: none;
   display: flex;
-  flex-wrap: wrap;
-  gap: calc(8 * var(--u));
-  max-height: calc(120 * var(--u));
+  align-items: center;
+  padding: 0 calc(6 * var(--u));
+}
+.cw__rail-list {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-}
-.catalog {
   display: flex;
   flex-direction: column;
+  gap: calc(14 * var(--u));
+}
+.cw__group {
+  display: flex;
+  flex-direction: column;
+  gap: calc(4 * var(--u));
+}
+.cw__group-title {
+  font-size: calc(13 * var(--t));
+  color: var(--text-3);
+  padding: 0 calc(6 * var(--u));
+}
+.cw__slot {
+  display: flex;
+  align-items: center;
+  gap: calc(10 * var(--u));
+  width: 100%;
+  padding: calc(6 * var(--u));
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+}
+.cw__slot:hover {
+  background: rgb(var(--tint-rgb) / 0.07);
+}
+.cw__slot.is-active {
+  background: rgb(var(--tint-rgb) / 0.16);
+}
+.cw__slot-art {
+  flex: none;
+  width: calc(44 * var(--u));
+  height: calc(44 * var(--u));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--r-sm);
+  background: rgb(0 0 0 / 0.22);
+  overflow: hidden;
+}
+.cw__plus {
+  font-size: calc(22 * var(--t));
+  color: var(--text-3);
+}
+.cw__slot-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.cw__slot-name {
+  font-size: calc(15 * var(--t));
+  color: var(--text-1);
+}
+.cw__slot-worn {
+  font-size: calc(13 * var(--t));
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw__slot-worn.is-on {
+  color: var(--text-2);
+}
+.cw__stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  /* a soft floor under the figure */
+  background: radial-gradient(ellipse 26% 5% at 50% 90%, rgb(0 0 0 / 0.35), transparent 70%);
+}
+.cw__drawer {
+  flex: 0 0 34%;
+  min-width: calc(320 * var(--u));
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: var(--gap-sm);
   gap: var(--gap-sm);
 }
-.catalog__filters {
+.cw__drawer-head {
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--gap-sm);
+  gap: calc(4 * var(--u));
+  padding: 0 calc(6 * var(--u));
+}
+.cw__drawer-worn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8 * var(--u));
+  min-height: calc(30 * var(--u));
+}
+.cw__search {
+  flex: none;
+}
+.cw__seg {
+  flex: none;
+  display: flex;
+  padding: 3px;
+  border-radius: var(--r-sm);
+  background: rgb(0 0 0 / 0.22);
+}
+.cw__seg-btn {
+  flex: 1;
+  padding: calc(6 * var(--u)) 0;
+  border: 0;
+  border-radius: calc(var(--r-sm) - 2px);
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: calc(14 * var(--t));
+  cursor: pointer;
+}
+.cw__seg-btn.is-active {
+  background: rgb(var(--tint-rgb) / 0.18);
+  color: var(--text-1);
+}
+.cw__grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: min-content;
+  align-content: start;
+  gap: calc(8 * var(--u));
+}
+.cw__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: calc(6 * var(--u));
+  padding: calc(6 * var(--u));
+  border: 2px solid transparent;
+  border-radius: var(--r-sm);
+  background: rgb(0 0 0 / 0.18);
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 120ms ease, transform 160ms ease-out;
+}
+.cw__tile:hover {
+  background: rgb(var(--tint-rgb) / 0.09);
+}
+.cw__tile:active {
+  transform: scale(0.97);
+}
+.cw__tile.is-sel {
+  border-color: rgb(var(--tint-rgb) / 0.35);
+}
+.cw__tile.is-on {
+  border-color: var(--ok);
+}
+.cw__tile-art {
+  aspect-ratio: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.cw__tile-name {
+  font-size: calc(13 * var(--t));
+  color: var(--text-2);
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cw__tile.is-on .cw__tile-name {
+  color: var(--text-1);
+}
+.cw__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.cw__glyph {
+  font-family: var(--font-body);
+  font-size: calc(26 * var(--t));
+  font-weight: 700;
+  color: var(--text-3);
+}
+.cw__empty {
+  grid-column: 1 / -1;
+  padding: var(--gap-sm);
 }
 .catalog__chips {
   flex: none;
@@ -2958,32 +3158,6 @@
 .catalog__chip.is-active {
   background: rgb(var(--tint-rgb) / 0.16);
   color: var(--text-1);
-}
-.catalog__grid {
-  grid-template-columns: repeat(auto-fill, minmax(calc(260 * var(--u)), 1fr));
-}
-.catalog__glyph {
-  font-family: var(--font-body);
-  font-size: calc(44 * var(--t));
-  font-weight: 700;
-  color: var(--text-3);
-}
-.catalog__meta {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-.catalog__dots {
-  display: flex;
-  gap: 3px;
-}
-.catalog__dots i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-2);
 }
 
 /* the gallery: four columns of 45:50 tiles */
