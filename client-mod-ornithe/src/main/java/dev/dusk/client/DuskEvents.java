@@ -172,6 +172,8 @@ public final class DuskEvents {
         Guard.run("Motion Blur", modules.get(MotionBlur.class), () -> MotionBlurRenderer.postPass(partialTicks));
         Guard.run("Nametags", modules.get(Nametags.class), () -> Nametags.renderWorldLast(mc, partialTicks));
         Guard.run("Light Overlay", modules.get(LightOverlay.class), () -> LightOverlay.renderWorldLast(mc));
+        Guard.run("Hypixel Stats", modules.get(dev.dusk.client.modules.misc.HypixelStats.class),
+                () -> dev.dusk.client.modules.misc.HypixelStats.renderWorldLast(mc, partialTicks));
         BedwarsEvents.worldLast(partialTicks);
         Guard.run("Render extras", null, () -> RenderExtrasEvents.worldLast(partialTicks));
     }

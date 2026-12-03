@@ -7,7 +7,9 @@ import dev.dusk.client.modules.misc.ChatMentions;
 import dev.dusk.client.modules.misc.ChatSearch;
 import dev.dusk.client.modules.misc.ChatTimestamps;
 import dev.dusk.client.modules.misc.CompactChat;
+import dev.dusk.client.modules.misc.HypixelChat;
 import dev.dusk.client.modules.misc.HypixelTweaks;
+import dev.dusk.client.modules.misc.Tipper;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.ChatMessage;
 import net.minecraft.client.network.PlayerInfo;
@@ -31,12 +33,12 @@ public final class ChatEvents {
     /** A chat packet's line, before it reaches chat; false drops it. */
     public static boolean allowIncoming(Text message) {
         String plain = Formatting.strip(message.getString());
-        return ChatFilter.allows(plain) && HypixelTweaks.allows(plain);
+        return dev.dusk.client.util.HypixelLocation.allows(plain) && ChatFilter.allows(plain) && HypixelChat.allows(plain) && HypixelTweaks.allows(plain) && Tipper.allows(plain);
     }
 
     /** A message about to be stored in chat's history. */
     public static Text incoming(Text text, List<ChatMessage> messages, Runnable refresh) {
-        return CompactChat.compact(ChatMentions.mention(text), messages, refresh);
+        return CompactChat.compact(ChatMentions.mention(HypixelChat.decorate(text)), messages, refresh);
     }
 
     /** A stored message being wrapped into drawn lines; {@code time} is the GUI tick it arrived on. */

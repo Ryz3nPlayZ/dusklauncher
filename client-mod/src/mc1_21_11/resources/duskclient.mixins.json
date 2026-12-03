@@ -78,6 +78,7 @@
     "KeyboardDebugMixin",
     "NightVisionMixin",
     "ScreenEffectMixin",
+    "HideWorldBorderMixin",
     "TotemPopMixin",
     "styles.CrystalSeeThroughMixin",
     "totem.TotemTextDisplayMixin",

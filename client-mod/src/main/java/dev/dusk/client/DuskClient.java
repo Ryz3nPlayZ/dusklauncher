@@ -120,6 +120,7 @@ import dev.dusk.client.modules.misc.SlotLock;
 import dev.dusk.client.modules.misc.EnchantOracle;
 import dev.dusk.client.modules.render.NoNightVision;
 import dev.dusk.client.modules.render.NoPumpkinBlur;
+import dev.dusk.client.modules.render.HideWorldBorder;
 import dev.dusk.client.modules.render.TimeChanger;
 import dev.dusk.client.modules.render.WeatherChanger;
 import dev.dusk.client.modules.toggle.ToggleSprint;
@@ -258,6 +259,7 @@ public class DuskClient implements ClientModInitializer {
         SkyblockStats.register();
         // BactroMod ports and friends; they hook client internals that differ per version (Features)
         if (Features.has("nopumpkinblur")) modules.register(new NoPumpkinBlur());
+        if (Features.has("hideworldborder")) modules.register(new HideWorldBorder());
         if (Features.has("lowfire")) modules.register(new LowFire());
         if (Features.has("totemtweaks")) modules.register(new TotemTweaks());
         if (Features.has("glintcolor")) modules.register(new GlintColor());

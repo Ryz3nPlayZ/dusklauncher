@@ -40,6 +40,8 @@ public class HeightLimit extends TextHud {
     private final IntSetting radius = add(new IntSetting("radius", "Sheet radius", 4, 1, 12, 1, " blocks"), "Sheet");
     private final ColorSetting sheetColor = add(new ColorSetting("sheetColor", "Sheet colour", 0x40FF5555), "Sheet");
     private final BoolSetting hudLine = add(new BoolSetting("hudLine", "\"Blocks to limit\" line", true), "HUD line");
+    private final BoolSetting overlay = add(new BoolSetting("overlay", "Darken the top layer (Bed Wars, The Bridge)", true), "Overlay");
+    private final IntSetting overlayOpacity = add(new IntSetting("overlayOpacity", "Overlay opacity", 67, 5, 100, 1, "%"), "Overlay");
 
     private ClientWorld seenWorld;
     private int learned;
@@ -67,6 +69,7 @@ public class HeightLimit extends TextHud {
             refusedY = Integer.MIN_VALUE;
             attemptAt = Long.MIN_VALUE;
         }
+        HeightOverlay.tick(mc, overlay.get() ? limit() : -1);
         if (mc.world == null || mc.player == null || !mc.options.useKey.isPressed()) return;
         HitResult hit = mc.crosshairTarget;
         ItemStack held = mc.player.getItemInHand();
@@ -108,6 +111,7 @@ public class HeightLimit extends TextHud {
 
     /** The sheet at the limit, camera-relative, in the world-last pass. */
     public void renderWorld(Minecraft mc, float partialTicks) {
+        if (overlay.get()) HeightOverlay.render(mc, overlayOpacity.get());
         int limit = limit();
         LocalClientPlayerEntity p = mc.player;
         if (limit <= 0 || p == null || mc.world == null) return;

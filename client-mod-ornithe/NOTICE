@@ -39,7 +39,8 @@ Modules
   behaviour only.
 - BactroMod (Low Fire): lowered first-person fire, behaviour only.
 - HyBedWars (OneClient): Bed Wars teams and upgrades HUDs, height-limit
-  sheet, bed/teammate/trap alerts and hardcore hearts, behaviour only.
+  sheet, bed/teammate/trap alerts and hardcore hearts, behaviour only (the
+  later HyBedWars ports are listed further down).
 - Gamma Utils (Fullbright): uncapped gamma via the lightmap hook, behaviour
   only.
 - natural-motionblur (and Dusk's own 1.21.11 renderer, GPL-3.0): motion blur
@@ -75,8 +76,29 @@ Modules
   mode and the format options, ported in modules/misc/ChatTimestamps.java.
 - Chat Heads, InfiniChat / BetterChat (GPL), Chat Patches and Lunar's chat
   copy: chat heads, longer history and copying a line, behaviour only.
-- AutoGG, HyChatter, ChatBlock and Chatting: auto gg/gl, Hypixel spam hiding
-  and word filtering, behaviour only, no code used.
+- AutoGG and Chatting: auto gg/gl and chat tweaks, behaviour only, no code
+  used.
+- HyChatter (GPL-3.0, TomekoYT): Auto GG extras, Auto WB, auto friend accept
+  and party warp, AFK reply, party chat swapper, kick notice, guild
+  broadcasts and welcomer, Thank Watchdog, tab completion, shout and no-rank
+  cooldown blockers, /sendcoords, coords and Farm Hunt taunt waypoints and
+  the chat hider patterns, ported with changes (modules/misc/HypixelChat.java,
+  util/AutoChat.java, waypoints/ChatWaypoints.java). Its game-end patterns
+  credit AutoGG by Sk1er LLC.
+- ChatBlock (GPL-3.0, TomekoYT): regex line hiding and fuzzy blocking of
+  sent words, ported into modules/misc/ChatFilter.java.
+- Tipper (OSL-3.0): periodic /tipall and hiding tip replies, behaviour only
+  (modules/misc/Tipper.java).
+- HyLobby, HyBedWars, HyBridge and HyInfo (GPL-3.0, TomekoYT, OneClient):
+  QuickJoin, lobby middle-click, Limbo limiter and play helper, lobby sound
+  silencer, block notifier, Bed Wars map/mode and teammates HUDs, hide
+  leather armor, height overlay and the API stats in the tab list and above
+  nametags, ported with changes (util/HypixelLocation.java and the modules
+  named after them). The QuickJoin tile textures come from HyLobby and its
+  menu layout (guis.json) from QWERTZexe's QuickJoin via HyLobby.
+- Custom Skies reads OptiFine's custom sky format following Nuit Interop
+  (MIT, Copyright (c) FlashyReese), via Dusk's 1.21.11 Custom Skies
+  (render/sky/, modules/render/CustomSkies.java).
 - ZEEG (MIT, Copyright (c) 2026 Zapaxe, https://github.com/Zapaxe/ZEEG):
   Glint Color's single-colour, rainbow and two-colour modes, ported through
   Dusk's 1.21.11 GlintColor; on 1.8.9 the colour replaces the glint pass's

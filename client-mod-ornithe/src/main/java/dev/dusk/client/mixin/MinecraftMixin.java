@@ -24,13 +24,13 @@ public abstract class MinecraftMixin {
 
     @Inject(method = "getMaxFramerate", at = @At("RETURN"), cancellable = true)
     private void dusk$backgroundFps(CallbackInfoReturnable<Integer> cir) {
-        cir.setReturnValue(dev.dusk.client.modules.misc.BackgroundFps.limit(cir.getReturnValueI()));
+        cir.setReturnValue(dev.dusk.client.modules.misc.LobbyTweaks.limboFps(dev.dusk.client.modules.misc.BackgroundFps.limit(cir.getReturnValueI())));
     }
 
     // vanilla only syncs when the limit is below "unlimited"; tabbed out, the cap must count
     @Inject(method = "isFramerateValid", at = @At("RETURN"), cancellable = true)
     private void dusk$backgroundFpsSync(CallbackInfoReturnable<Boolean> cir) {
-        if (dev.dusk.client.modules.misc.BackgroundFps.active()) cir.setReturnValue(true);
+        if (dev.dusk.client.modules.misc.BackgroundFps.active() || dev.dusk.client.modules.misc.LobbyTweaks.limboCapped()) cir.setReturnValue(true);
     }
 
     /*

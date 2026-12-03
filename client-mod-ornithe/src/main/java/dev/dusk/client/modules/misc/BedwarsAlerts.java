@@ -5,6 +5,9 @@ import dev.dusk.client.hud.HudContext;
 import dev.dusk.client.hud.TextHud;
 import dev.dusk.client.module.Category;
 import dev.dusk.client.module.setting.BoolSetting;
+import dev.dusk.client.module.setting.ChoiceSetting;
+import dev.dusk.client.util.HypixelLocation;
+import dev.dusk.client.util.NotifySounds;
 import dev.dusk.client.util.BedwarsParse;
 import dev.dusk.client.util.BedwarsParse.TeamLine;
 import net.minecraft.client.Minecraft;
@@ -33,6 +36,9 @@ public class BedwarsAlerts extends TextHud {
     private final BoolSetting miningFatigue = add(new BoolSetting("miningFatigue", "Mining Fatigue (trap)", true), "Alerts");
     private final BoolSetting otherBeds = add(new BoolSetting("otherBeds", "Other teams' beds", false), "Alerts");
     private final BoolSetting sound = add(new BoolSetting("sound", "Sound", true), "Alerts");
+    // HyBedWars (GPL-3.0, TomekoYT): its own sound for a teammate's death, and fatigue alerts off in SkyBlock
+    private final ChoiceSetting deathSound = add(new ChoiceSetting("deathSound", "Teammate death sound", NotifySounds.NAMES[1], NotifySounds.NAMES), "Alerts");
+    private final BoolSetting skyblockFatigue = add(new BoolSetting("skyblockFatigue", "Mining Fatigue in SkyBlock", false), "Alerts");
     private final BoolSetting hardcore = add(new BoolSetting("hardcoreHearts", "Hardcore hearts once your bed is gone", false), "Hearts");
 
     private final Map<String, BedwarsParse.State> lastStates = new HashMap<String, BedwarsParse.State>();
@@ -87,7 +93,7 @@ public class BedwarsAlerts extends TextHud {
         bedGone = bedGoneInChat || mine != null && mine.state != BedwarsParse.State.BED;
 
         boolean now = mc.player.hasStatusEffect(StatusEffect.MINING_FATIGUE);
-        if (now && !fatigued && miningFatigue.get()) fire("fatigue", "Mining Fatigue! A trap went off", 0xFFFFAA00, 0.5f);
+        if (now && !fatigued && miningFatigue.get() && (skyblockFatigue.get() || !HypixelLocation.inSkyblock())) fire("fatigue", "Mining Fatigue! A trap went off", 0xFFFFAA00, 0.5f);
         fatigued = now;
     }
 
@@ -112,7 +118,7 @@ public class BedwarsAlerts extends TextHud {
         if (victim == null || !teammateDeath.get() || mc.player == null) return;
         if (victim.equals(mc.player.getName()) || BedwarsEvents.teams(mc).isEmpty()) return;
         char mine = BedwarsEvents.myColor(mc);
-        if (mine != 0 && BedwarsParse.colorAt(raw) == mine) fire("death " + victim, victim + " died", 0xFFFF5555, 1.4f);
+        if (mine != 0 && BedwarsParse.colorAt(raw) == mine) fire("death " + victim, victim + " died", 0xFFFF5555, -deathSound.index() - 1);
     }
 
     private void ownBedGone() {
@@ -136,6 +142,7 @@ public class BedwarsAlerts extends TextHud {
         return r << 16 | g << 8 | b;
     }
 
+    /** A negative pitch picks NotifySounds entry -pitch-1 instead of the pling. */
     private void fire(String key, String text, int argb, float pitch) {
         long now = System.currentTimeMillis();
         Long last = lastFired.get(key);
@@ -144,7 +151,9 @@ public class BedwarsAlerts extends TextHud {
         alert = text;
         alertColor = argb;
         alertUntil = now + SHOW_MS;
-        if (sound.get()) {
+        if (sound.get() && pitch < 0) {
+            NotifySounds.play((int) -pitch - 1);
+        } else if (sound.get()) {
             Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.of(new Identifier("note.pling"), pitch));
         }
     }

@@ -10,6 +10,8 @@
     "RendererLivingEntityMixin",
     "RenderManagerMixin",
     "RenderGlobalMixin",
+    "CustomSkyMixin",
+    "WorldBorderMixin",
     "GuiIngameMixin",
     "GuiIngameAccessor",
     "GuiPlayerTabOverlayMixin",
@@ -53,6 +55,8 @@
     "chat.ChatScreenMixin",
     "chat.ChatPacketMixin",
     "chat.NameHiderMixin",
+    "chat.HypixelTabCompleteMixin",
+    "HypixelChatSendMixin",
     "RenderExtrasGameRendererMixin",
     "BehindYouF5Mixin",
     "WorldTimeWeatherMixin",
@@ -72,7 +76,12 @@
     "AutoReconnectMixin",
     "InventorySlotAccessor",
     "SlotLockScreenMixin",
-    "SlotLockDropMixin"
+    "SlotLockDropMixin",
+    "HypixelPayloadMixin",
+    "LobbyChatSendMixin",
+    "MiddleClickItemsMixin",
+    "HideArmorMixin",
+    "TabStatsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

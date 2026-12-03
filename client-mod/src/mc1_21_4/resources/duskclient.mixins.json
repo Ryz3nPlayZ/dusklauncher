@@ -81,6 +81,7 @@
     "CameraOverlayMixin",
     "NightVisionMixin",
     "ScreenEffectMixin",
+    "HideWorldBorderMixin",
     "WeatherTickMixin",
     "WeatherSkyMixin",
     "WeatherRenderMixin",
