@@ -144,6 +144,7 @@ public class DuskClient implements ClientModInitializer {
         MinecraftClientEvents.READY.register(DuskClient::init);
         MinecraftClientEvents.TICK_START.register(DuskClient::tickStart);
         MinecraftClientEvents.TICK_END.register(mc -> {
+            dev.dusk.client.social.Quests.tick(mc);
             if (modules == null) return;
             modules.tickToggleKeys(mc);
             modules.tick();
@@ -151,6 +152,7 @@ public class DuskClient implements ClientModInitializer {
     }
 
     private static void init(Minecraft mc) {
+        dev.dusk.client.social.Quests.start();
         ModuleManager modules = new ModuleManager();
         menuKey = KeybindRegistry.register(new KeyBinding("key.duskclient.settings", Keyboard.KEY_RSHIFT, "Dusk Client"));
 
@@ -228,6 +230,7 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new ChatMentions());
         modules.register(new ChatCopy());
         modules.register(new ChatTimestamps());
+        modules.register(new dev.dusk.client.modules.misc.BackgroundFps());
         modules.register(new ChatFilter());
         modules.register(new NameHider());
         modules.register(new HypixelTweaks());

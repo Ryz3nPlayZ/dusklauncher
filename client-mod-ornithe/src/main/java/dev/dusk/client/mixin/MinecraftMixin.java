@@ -22,6 +22,17 @@ public abstract class MinecraftMixin {
     @Shadow public int height;
     @Shadow public GameOptions options;
 
+    @Inject(method = "getMaxFramerate", at = @At("RETURN"), cancellable = true)
+    private void dusk$backgroundFps(CallbackInfoReturnable<Integer> cir) {
+        cir.setReturnValue(dev.dusk.client.modules.misc.BackgroundFps.limit(cir.getReturnValueI()));
+    }
+
+    // vanilla only syncs when the limit is below "unlimited"; tabbed out, the cap must count
+    @Inject(method = "isFramerateValid", at = @At("RETURN"), cancellable = true)
+    private void dusk$backgroundFpsSync(CallbackInfoReturnable<Boolean> cir) {
+        if (dev.dusk.client.modules.misc.BackgroundFps.active()) cir.setReturnValue(true);
+    }
+
     /*
      * macOS fullscreen: LWJGL 2 rebuilds the window to change fullscreen and
      * that crashes on current macOS, so F11 and the video setting use macOS's
@@ -124,6 +135,7 @@ public abstract class MinecraftMixin {
     @Inject(method = "updateDisplay", at = @At("RETURN"))
     private void dusk$afterSwap(CallbackInfo ci) {
         PerfLog.afterSwap();
+        dev.dusk.client.perf.Perf.frame();
     }
 
     @Inject(method = "tick", at = @At("HEAD"))

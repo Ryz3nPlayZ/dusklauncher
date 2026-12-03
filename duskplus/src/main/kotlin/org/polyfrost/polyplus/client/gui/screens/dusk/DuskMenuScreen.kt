@@ -162,6 +162,13 @@ class DuskMenuScreen(parent: Screen?, start: String? = null) : ShellScreen(Scree
 
     override fun handleKeyPressed(key: Int, modifiers: Int): Boolean {
         val window = social?.takeIf { entry == "FRIENDS" && module == null }
+        // 1.8.9 has no screen key events for DuskMenuKeys, and OneConfig's codes there aren't LWJGL's, which Dusk's key uses
+        //? if <= 1.8.9 {
+        /*if (query.isEmpty() && DuskMenu.isMenuKey(org.lwjgl.input.Keyboard.getEventKey(), 0)) {
+            back()
+            return true
+        }
+        *///?}
         val handled = when (key) {
             InputConstants.KEY_ESCAPE -> window?.escape() == true
             InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> window?.enter() == true

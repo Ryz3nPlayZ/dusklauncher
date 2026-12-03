@@ -187,6 +187,7 @@ public final class DuskApi {
             case MEDIA -> new MediaScreen(hub, MediaScreen.VIDEOS);
             case KEYBINDS -> new KeyboardScreen(hub);
             case PREFERENCES -> DuskSettingsScreen.page(from, to);
+            case WAYPOINTS -> new WaypointsScreen(hub);
             default -> null;
         };
         if (screen == null) return false;
@@ -336,6 +337,177 @@ public final class DuskApi {
 
     public static void setMediaSetting(int index, String value) {
         MediaScreen.setSetting(index, value);
+    }
+
+    // ---- performance -------------------------------------------------------------------------
+
+    /** The Performance page's rows for "OVERVIEW", "CLIENT" or "THREADS"; see {@link PerfReport}. Call about once a second. */
+    public static List<Object[]> perf(String tab, boolean live) {
+        // shortcut: only marks the menu open while this page polls, so time on other Dusk+ pages still counts as play
+        dev.dusk.client.perf.Perf.menuOpen();
+        dev.dusk.client.perf.Perf.watchThreads();
+        return PerfReport.build(tab, live);
+    }
+
+    /** False until a few seconds of play are recorded, so the page starts on live numbers. */
+    public static boolean perfHasPlay() {
+        return dev.dusk.client.perf.Perf.play() != null;
+    }
+
+    // ---- stats -------------------------------------------------------------------------------
+
+    /** A Stats tab (0 general, 1 items, 2 mobs) as {name, id, mod, kind, int[] values, shown, is block, icon item id}. */
+    public static List<Object[]> stats(int tab, boolean rebuild) {
+        return StatRows.rows(tab);
+    }
+
+    /** The picture for an item id as PNG bytes, or null. */
+    public static byte @Nullable [] statIcon(String itemId) {
+        return StatRows.icon(itemId);
+    }
+
+    // ---- waypoints ---------------------------------------------------------------------------
+    // Waypoints are named by their place in this world's list, which Dusk+ reads again after each change.
+
+    /** This world's waypoints, each {name, "x, y, z · Dimension · distance", colour (ARGB), "shown" or ""}. */
+    public static List<Object[]> waypoints() {
+        List<Object[]> out = new ArrayList<>();
+        for (var w : dev.dusk.client.waypoints.WaypointStore.current()) {
+            String dist = distanceTo(w);
+            out.add(new Object[]{w.name, w.x + ", " + w.y + ", " + w.z + "  ·  " + dimName(w.dim)
+                    + (dist != null ? "  ·  " + dist : ""), w.color | 0xFF000000, w.visible ? "shown" : ""});
+        }
+        return out;
+    }
+
+    /** True with a player to add a waypoint where they stand. */
+    public static boolean canAddWaypoint() {
+        return Minecraft.getInstance().player != null;
+    }
+
+    /** Adds one where the player stands; its place in the list, or -1 without a player. */
+    public static int addWaypoint() {
+        var player = Minecraft.getInstance().player;
+        if (player == null) return -1;
+        dev.dusk.client.modules.misc.Waypoints.add(player, null);
+        return dev.dusk.client.waypoints.WaypointStore.current().size() - 1;
+    }
+
+    @Nullable
+    private static dev.dusk.client.waypoints.WaypointStore.Waypoint waypoint(int i) {
+        var all = dev.dusk.client.waypoints.WaypointStore.current();
+        return i >= 0 && i < all.size() ? all.get(i) : null;
+    }
+
+    public static void renameWaypoint(int i, String name) {
+        var w = waypoint(i);
+        if (w == null || name.trim().isEmpty() || name.trim().equals(w.name)) return;
+        w.name = name.trim();
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    /** Moves one to "x y z" (spaces or commas); false when that isn't three whole numbers. */
+    public static boolean moveWaypoint(int i, String coords) {
+        var w = waypoint(i);
+        String[] parts = coords.trim().split("[\\s,]+");
+        if (w == null || parts.length != 3) return false;
+        try {
+            int x = Integer.parseInt(parts[0]), y = Integer.parseInt(parts[1]), z = Integer.parseInt(parts[2]);
+            w.x = x;
+            w.y = y;
+            w.z = z;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+        dev.dusk.client.waypoints.WaypointStore.save();
+        return true;
+    }
+
+    /** Steps its colour through the palette, back for a negative step. */
+    public static void recolorWaypoint(int i, int step) {
+        var w = waypoint(i);
+        if (w == null) return;
+        w.color = nextColor(w.color, step);
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    public static void toggleWaypoint(int i) {
+        var w = waypoint(i);
+        if (w == null) return;
+        w.visible = !w.visible;
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    public static void deleteWaypoint(int i) {
+        var w = waypoint(i);
+        if (w == null) return;
+        dev.dusk.client.waypoints.WaypointStore.current().remove(w);
+        dev.dusk.client.waypoints.WaypointStore.save();
+    }
+
+    /** Other worlds and servers with waypoints, each {key, name, count}; importing needs a world ({@link #canImportWaypoints}). */
+    public static List<Object[]> waypointWorlds() {
+        List<Object[]> out = new ArrayList<>();
+        dev.dusk.client.waypoints.WaypointStore.otherWorlds().forEach((key, n) ->
+                out.add(new Object[]{key, dev.dusk.client.waypoints.WaypointStore.describe(key), n}));
+        return out;
+    }
+
+    public static boolean canImportWaypoints() {
+        return dev.dusk.client.waypoints.WaypointStore.worldKey() != null;
+    }
+
+    /** Copies another world's waypoints into this one; how many came over. */
+    public static int importWaypoints(String key) {
+        return canImportWaypoints() ? dev.dusk.client.waypoints.WaypointStore.importFrom(key) : 0;
+    }
+
+    private static String dimName(String dim) {
+        return switch (dim) {
+            case "overworld" -> "Overworld";
+            case "the_nether" -> "Nether";
+            case "the_end" -> "End";
+            default -> dim;
+        };
+    }
+
+    /** How far the player is from it, or null without a player or when it doesn't show in this dimension. */
+    @Nullable
+    private static String distanceTo(dev.dusk.client.waypoints.WaypointStore.Waypoint w) {
+        var m = dev.dusk.client.modules.misc.Waypoints.active();
+        var player = Minecraft.getInstance().player;
+        if (m == null || player == null) return null;
+        double[] pos = m.positionIn(w, dev.dusk.client.modules.misc.Waypoints.dimension());
+        if (pos == null) return null;
+        double dx = pos[0] + 0.5 - player.x, dy = pos[1] - player.y, dz = pos[2] + 0.5 - player.z;
+        return dev.dusk.client.modules.misc.Waypoints.formatDistance(Math.sqrt(dx * dx + dy * dy + dz * dz));
+    }
+
+    private static int nextColor(int color, int step) {
+        int[] p = dev.dusk.client.modules.misc.Waypoints.PALETTE;
+        int at = 0;
+        for (int i = 0; i < p.length; i++) if (p[i] == (color | 0xFF000000)) at = i;
+        return p[Math.floorMod(at + step, p.length)];
+    }
+
+    // ---- quests ------------------------------------------------------------------------------
+
+    /** Blocks on Dusk's server: the boards in the modern DuskApi's shape, or why they couldn't be read, as a String. */
+    public static Object quests() {
+        try {
+            return dev.dusk.client.social.Quests.boards();
+        } catch (java.io.IOException | RuntimeException e) {
+            return e.getMessage() == null ? e.toString() : e.getMessage();
+        }
+    }
+
+    /** Claims a quest, "streak" or "all": {coins paid, boards}, or the error as a String. */
+    public static Object claimQuest(String id) {
+        try {
+            return dev.dusk.client.social.Quests.claim(id);
+        } catch (java.io.IOException | RuntimeException e) {
+            return e.getMessage() == null ? e.toString() : e.getMessage();
+        }
     }
 
     // ---- pages Dusk+ draws itself ------------------------------------------------------------
