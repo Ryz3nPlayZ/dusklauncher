@@ -9,13 +9,10 @@ import net.minecraft.text.Formatting;
 import net.minecraft.text.LiteralText;
 import net.minecraft.text.Text;
 
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
-import java.util.Set;
-import java.util.WeakHashMap;
 
 /**
  * Compact Chat (MIT, Caoimhe Byrne — see NOTICE): a message that already
@@ -40,8 +37,6 @@ public class CompactChat extends Module {
             return size() > REMEMBERED;
         }
     };
-    // the " (n)" counters this module appended (always a message's last sibling), left out when comparing
-    private final Set<Text> counters = Collections.newSetFromMap(new WeakHashMap<Text, Boolean>());
     private String previousMessage;
 
     public CompactChat() {
@@ -79,9 +74,8 @@ public class CompactChat extends Module {
             }
         }
         int max = m.maximumOccurrences.get();
-        Text counter = new LiteralText(count >= max ? " (" + max + "+)" : " (" + count + ")");
+        Text counter = new Counter(count >= max ? " (" + max + "+)" : " (" + count + ")");
         counter.getStyle().setColor(Formatting.GRAY);
-        m.counters.add(counter);
         return text.copy().append(counter);
     }
 
@@ -95,7 +89,7 @@ public class CompactChat extends Module {
         String s = text.getString();
         List<Text> siblings = text.getSiblings();
         Text last = siblings.isEmpty() ? null : siblings.get(siblings.size() - 1);
-        if (last != null && counters.contains(last)) s = s.substring(0, s.length() - last.getContent().length());
+        if (last instanceof Counter) s = s.substring(0, s.length() - last.getContent().length());
         s = Formatting.strip(s);
         int skip = ignoreFirstCharacters.get();
         return skip > 0 ? s.substring(Math.min(s.length(), skip)) : s;
@@ -106,6 +100,17 @@ public class CompactChat extends Module {
         if (onlyConsecutive.get()) return !message.equals(previousMessage);
         if (ignoreSeparators.get()) return COMMON_SEPARATORS.stream().anyMatch(message::contains);
         return false;
+    }
+
+    /**
+     * The " (n)" this module appends (always a message's last sibling), left
+     * out when comparing. Marked by type, not kept in a hash set: 1.8.9 text
+     * hashes its style, which throws when the style has no colour.
+     */
+    private static final class Counter extends LiteralText {
+        Counter(String s) {
+            super(s);
+        }
     }
 
     @Override
