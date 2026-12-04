@@ -43,12 +43,15 @@ import java.util.regex.Pattern;
  * Hypixel stats in front of names in the tab list and as extra lines above
  * nametags: network level, Bed Wars and SkyWars stars, Duels division for
  * the mode you are in, plus nicked and rate-limit markers. Uses your own
- * Hypixel API key; nothing is fetched without one. Requests run on a small
+ * Hypixel API key when set, then Bordic's public stat cache (HyInfo's
+ * fallback), which needs no key but sees the players you look up. Requests run on a small
  * daemon pool and results are cached per player, so drawing never waits.
  * HyInfo (GPL-3.0, TomekoYT).
  */
 public class HypixelStats extends Module {
-    private static final String URL_BASE = "https://api.hypixel.net/v2/player?uuid=";
+    private static final String HYPIXEL = "https://api.hypixel.net/v2/player?uuid=";
+    // answers with Hypixel's {"player": ...} shape; HyInfo's other two fallbacks are gone or locked to their own app
+    private static final String BORDIC = "https://api.bordic.xyz/v3/cache/hypixel?uuid=";
     private static final long CACHE_MS = 900_000L, FAILURE_MS = 15_000L, ERROR_MS = 60_000L, REQUEST_GAP_MS = 1000L;
     private static final float LABEL = 0.02666667f;
 
@@ -108,12 +111,12 @@ public class HypixelStats extends Module {
     private static final ConcurrentHashMap<UUID, Entry> CACHE = new ConcurrentHashMap<UUID, Entry>();
     private static final ConcurrentHashMap<UUID, Long> LAST_REQUEST = new ConcurrentHashMap<UUID, Long>();
     private static final Set<UUID> RATE_LIMITED = ConcurrentHashMap.newKeySet();
-    private static volatile long cooldownUntil;
+    private static final ConcurrentHashMap<String, Long> COOLDOWN = new ConcurrentHashMap<String, Long>();
     private static ThreadPoolExecutor pool;
 
     public HypixelStats() {
         super("hypixelstats", "Hypixel Stats", Category.MISC,
-                "Hypixel levels, stars and Duels divisions in the tab list and above nametags (needs your API key).");
+                "Hypixel levels, stars and Duels divisions in the tab list and above nametags.");
         instance = this;
     }
 
@@ -137,7 +140,6 @@ public class HypixelStats extends Module {
         long now = System.currentTimeMillis();
         if (e != null && (e.pending || now < e.retryAt)) return e.stats;
         String key = apiKey.get().trim();
-        if (key.isEmpty() || now < cooldownUntil) return e == null ? null : e.stats;
         Long last = LAST_REQUEST.get(id);
         if (last != null && now - last < REQUEST_GAP_MS) return e == null ? null : e.stats;
         LAST_REQUEST.put(id, now);
@@ -148,31 +150,38 @@ public class HypixelStats extends Module {
     }
 
     private static void fetch(UUID id, String key, Stats old) {
+        List<String> urls = new ArrayList<String>(2);
+        if (!key.isEmpty()) urls.add(HYPIXEL);
+        urls.add(BORDIC);
         long retry = FAILURE_MS;
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(URL_BASE + id).openConnection();
-            c.setConnectTimeout(3000);
-            c.setReadTimeout(3000);
-            c.setRequestProperty("Accept", "application/json");
-            c.setRequestProperty("API-Key", key);
-            int code = c.getResponseCode();
-            if (code == 200) {
-                JsonObject body;
-                try (Reader r = new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8)) {
-                    body = new JsonParser().parse(r).getAsJsonObject();
+        for (String base : urls) {
+            Long until = COOLDOWN.get(base);
+            if (until != null && System.currentTimeMillis() < until) continue;
+            try {
+                HttpURLConnection c = (HttpURLConnection) new URL(base + id).openConnection();
+                c.setConnectTimeout(3000);
+                c.setReadTimeout(3000);
+                c.setRequestProperty("Accept", "application/json");
+                if (base == HYPIXEL) c.setRequestProperty("API-Key", key);
+                int code = c.getResponseCode();
+                if (code == 200) {
+                    JsonObject body;
+                    try (Reader r = new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8)) {
+                        body = new JsonParser().parse(r).getAsJsonObject();
+                    }
+                    JsonElement p = body.get("player");
+                    // a player who never joined comes back as null: cache "no stats", not a failure
+                    CACHE.put(id, new Entry(build(p != null && p.isJsonObject() ? p.getAsJsonObject() : new JsonObject()),
+                            System.currentTimeMillis() + CACHE_MS, false));
+                    RATE_LIMITED.remove(id);
+                    return;
                 }
-                JsonElement p = body.get("player");
-                // a player who never joined comes back as null: cache "no stats", not a failure
-                CACHE.put(id, new Entry(build(p != null && p.isJsonObject() ? p.getAsJsonObject() : new JsonObject()),
-                        System.currentTimeMillis() + CACHE_MS, false));
-                RATE_LIMITED.remove(id);
-                return;
+                long seconds = c.getHeaderFieldLong("Retry-After", 60);
+                if (code == 429) COOLDOWN.put(base, System.currentTimeMillis() + seconds * 1000L);
+                else retry = Math.max(retry, Math.min(ERROR_MS, seconds * 1000L));
+            } catch (Exception ignored) {
+                // timeouts and bad JSON fall through to the next source
             }
-            long seconds = c.getHeaderFieldLong("Retry-After", 60);
-            if (code == 429) cooldownUntil = System.currentTimeMillis() + seconds * 1000L;
-            else retry = Math.max(ERROR_MS, seconds * 1000L);
-        } catch (Exception ignored) {
-            // timeouts and bad JSON just retry after the short failure wait
         }
         RATE_LIMITED.add(id);
         CACHE.put(id, new Entry(old, System.currentTimeMillis() + retry, false));
