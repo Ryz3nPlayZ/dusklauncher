@@ -140,12 +140,32 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
     // OneConfig stops the loader before the game opens. Then this launch
     // goes without Dusk+ rather than not at all.
     let added = out.clone();
-    let ours = tokio::task::spawn_blocking(move || metas(&added)).await.unwrap_or_default();
+    let mut ours = tokio::task::spawn_blocking(move || metas(&added)).await.unwrap_or_default();
+    // An instance copy of a library older than ours need (OneConfig moving to
+    // a newer Kotlin) is updated the way the player would: ours goes in and
+    // theirs is turned off, instead of the launch going without Dusk+.
+    let old = if legacy { Vec::new() } else { stale(&theirs, &ours) };
+    for (id, project) in LIBS.iter().filter(|(id, _)| old.contains(id)) {
+        let Some(jar) = library_jar(state, project, game_version).await else {
+            tracing::warn!("could not get a newer {id} for {game_version}; launching without Dusk+");
+            return Vec::new();
+        };
+        let j = jar.clone();
+        ours.extend(tokio::task::spawn_blocking(move || metas(&[j])).await.unwrap_or_default());
+        out.push(jar);
+    }
+    let theirs: Vec<_> = theirs.into_iter().filter(|m| !old.iter().any(|o| *o == text(m, "id"))).collect();
     if let Some(why) = clash(&theirs, &ours) {
         tracing::warn!("launching without Dusk+: {why}");
         return Vec::new();
     }
     let mods = mods_dir.to_path_buf();
+    if !old.is_empty() {
+        let m = mods.clone();
+        for off in tokio::task::spawn_blocking(move || turn_off(&jars_in(&m), &old)).await.unwrap_or_default() {
+            tracing::warn!("turned off {}: Dusk+ needs a newer one, which this launch adds", off.display());
+        }
+    }
     if target == LEGACY {
         return out;
     }
@@ -163,10 +183,15 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
 const BREAKS_WITH_RELAY: [&str; 1] = ["krypton"];
 
 fn turn_off_for_relay(jars: &[PathBuf]) -> Vec<PathBuf> {
+    turn_off(jars, &BREAKS_WITH_RELAY)
+}
+
+/// Renames the jars whose mod id is one of `ids` to `.jar.disabled`.
+fn turn_off(jars: &[PathBuf], ids: &[&str]) -> Vec<PathBuf> {
     let mut off = Vec::new();
     for jar in jars {
         let Some(meta) = crate::mods::fabric_meta(jar) else { continue };
-        if !BREAKS_WITH_RELAY.contains(&text(&meta, "id")) {
+        if !ids.contains(&text(&meta, "id")) {
             continue;
         }
         let to = PathBuf::from(format!("{}.disabled", jar.display()));
@@ -281,6 +306,12 @@ fn clash(theirs: &[serde_json::Value], ours: &[serde_json::Value]) -> Option<Str
         }
     }
     for m in theirs {
+        // a library ours brings in (or updates) has to suit the instance's mods too
+        for (dep, any) in ranges(m, "depends") {
+            if let Some(v) = our_set.get(&dep).filter(|v| !in_ranges(&any, v)) {
+                return Some(format!("{} in the instance's mods needs {dep} {}, ours is {v}", text(m, "id"), any.join(" or ")));
+            }
+        }
         for (other, any) in ranges(m, "breaks") {
             if let Some(v) = our_set.get(&other).filter(|v| in_ranges(&any, v)) {
                 return Some(format!("{} in the instance's mods can't run with {other} {v}", text(m, "id")));
@@ -288,6 +319,17 @@ fn clash(theirs: &[serde_json::Value], ours: &[serde_json::Value]) -> Option<Str
         }
     }
     None
+}
+
+/// The libraries the instance carries in a version one of our jars won't take.
+fn stale(theirs: &[serde_json::Value], ours: &[serde_json::Value]) -> Vec<&'static str> {
+    let have = mod_set(theirs);
+    LIBS.iter()
+        .map(|(id, _)| *id)
+        .filter(|id| {
+            have.get(*id).is_some_and(|v| ours.iter().any(|m| ranges(m, "depends").iter().any(|(d, any)| d == id && !in_ranges(any, v))))
+        })
+        .collect()
 }
 
 /// Fabric's version ranges: any of the alternatives, each a space-separated
@@ -632,6 +674,18 @@ mod tests {
         assert!(clash(&[kotlin("1.14.2"), reauth], &ours).unwrap().contains("auto-reauth"));
         let old_hud = json!({"id": "vanillahud", "version": "2.0", "breaks": {"oneconfig": "<2"}});
         assert!(clash(&[kotlin("1.14.2"), old_hud], &ours).unwrap().contains("vanillahud"));
+    }
+
+    #[test]
+    fn spots_instance_libraries_too_old_for_ours() {
+        use serde_json::json;
+        let ours = vec![json!({"id": "oneconfig", "version": "1.11.0", "depends": {"fabric-language-kotlin": ">=1.14.4+kotlin.2.5.0"}})];
+        let kotlin = |v: &str| json!({"id": "fabric-language-kotlin", "version": v});
+        assert_eq!(stale(&[kotlin("1.14.2+kotlin.2.4.21")], &ours), vec!["fabric-language-kotlin"]);
+        assert!(stale(&[kotlin("1.14.5+kotlin.2.5.1")], &ours).is_empty());
+        assert!(stale(&[], &ours).is_empty());
+        let pinned = json!({"id": "oldmod", "version": "1", "depends": {"fabric-language-kotlin": "<1.14.4"}});
+        assert!(clash(&[pinned], &[kotlin("1.14.4+kotlin.2.5.0")]).unwrap().contains("oldmod"));
     }
 
     #[test]
