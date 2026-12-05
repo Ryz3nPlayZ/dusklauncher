@@ -47,7 +47,6 @@
     "keybinds.KeyBindsListMixin",
     "keybinds.KeyBindsScreenMixin",
     "keybinds.KeyEntryAccessor",
-    "TitleRouteMixin",
     "PerfFrameMixin",
     "lag.LowInputLagMixin",
     "lag.RenderSystemPollAccessor",

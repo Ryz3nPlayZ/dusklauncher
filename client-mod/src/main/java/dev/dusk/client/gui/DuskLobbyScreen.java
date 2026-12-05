@@ -62,12 +62,12 @@ public class DuskLobbyScreen extends DuskScreen {
 
     // ---- routing --------------------------------------------------------------
 
-    /** The menu to show after launch and after leaving a world: the lobby, or the plain title screen. */
+    /** The menu to show after launch and after leaving a world: vanilla's title screen, which Dusk+ replaces. */
     public static Screen menu() {
-        // Dusk+ (the OneClient lobby fork) owns the menu when it's loaded:
-        // hand it vanilla's title screen, which it replaces itself
-        if (yieldsToDuskPlus()) return new net.minecraft.client.gui.screens.TitleScreen();
-        return DuskConfig.get().lobby ? new DuskLobbyScreen() : new DuskTitleScreen();
+        // Dusk+ owns the menu: vanilla's title screen, which Dusk+ replaces when
+        // it's loaded. DuskClient's own menus are retired, so a launch without
+        // Dusk+ shows plain vanilla rather than a half-finished menu.
+        return new net.minecraft.client.gui.screens.TitleScreen();
     }
 
     private static final boolean DUSK_PLUS = FabricLoader.getInstance().isModLoaded("polyplus");

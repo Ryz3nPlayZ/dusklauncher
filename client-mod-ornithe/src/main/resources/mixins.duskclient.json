@@ -30,7 +30,6 @@
     "ScaledResolutionMixin",
     "ScoreboardMixin",
     "ProfilerMixin",
-    "TitleRouteMixin",
     "PauseMenuMixin",
     "PauseMenuKeyMixin",
     "BedwarsChatMixin",
