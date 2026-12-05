@@ -194,6 +194,7 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new Keystrokes());
         modules.register(new CpsCounter());
         modules.register(new FpsDisplay());
+        modules.register(new dev.dusk.client.modules.hud.FpsSpoofer());
         modules.register(new Ping());
         modules.register(new Tps());
         modules.register(new ArmorStatus());

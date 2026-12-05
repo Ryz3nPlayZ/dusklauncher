@@ -4,6 +4,7 @@
   "package": "dev.dusk.client.mixin",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "FpsSpoofMixin",
     "MinecraftMixin",
     "EntityRendererMixin",
     "NetHandlerPlayClientMixin",

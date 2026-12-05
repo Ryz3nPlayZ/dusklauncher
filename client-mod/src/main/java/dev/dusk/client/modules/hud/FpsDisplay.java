@@ -13,7 +13,7 @@ public class FpsDisplay extends TextHud {
 
     @Override
     protected String text(HudContext ctx) {
-        return ctx.mc().getFps() + " FPS";
+        return FpsSpoofer.shown(ctx.mc().getFps()) + " FPS";
     }
 
     @Override

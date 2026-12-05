@@ -12,7 +12,7 @@ public class FpsDisplay extends TextHud {
     }
 
     @Override
-    protected String text(HudContext ctx) { return Minecraft.getCurrentFps() + " FPS"; }
+    protected String text(HudContext ctx) { return FpsSpoofer.shown(Minecraft.getCurrentFps()) + " FPS"; }
 
     @Override
     protected String sample() { return "100 FPS"; }

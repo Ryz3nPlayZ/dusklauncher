@@ -86,12 +86,12 @@ public final class DisplaySnap {
 
     /** Screen pixels per game pixel across; 1 when unknown. */
     public static double ratioX() {
-        return known() ? nativeW / (double) (looksW * HiDpi.scale()) : 1;
+        return known() ? nativeW / (double) (looksW * HiDpi.density()) : 1;
     }
 
     /** Screen pixels per game pixel down; 1 when unknown. */
     public static double ratioY() {
-        return known() ? nativeH / (double) (looksH * HiDpi.scale()) : 1;
+        return known() ? nativeH / (double) (looksH * HiDpi.density()) : 1;
     }
 
     /** How far {@code v * r} is from a whole number. */
