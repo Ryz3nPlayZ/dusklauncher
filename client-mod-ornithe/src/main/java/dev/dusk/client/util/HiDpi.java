@@ -35,9 +35,9 @@ public final class HiDpi {
     public static void beforeCreate() {
         if (!MAC) return;
         try {
-            enabled = DuskConfig.get().retina;
+            enabled = DuskConfig.get().retinaFull;
         } catch (Throwable t) {
-            enabled = true;
+            enabled = false;
         }
         if (!enabled) return;
         System.setProperty("org.lwjgl.opengl.Display.enableHighDPI", "true");

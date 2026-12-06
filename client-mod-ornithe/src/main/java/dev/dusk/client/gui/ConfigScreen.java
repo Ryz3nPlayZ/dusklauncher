@@ -63,8 +63,8 @@ public class ConfigScreen extends MenuScreen {
             DuskConfig.save();
         }), SettingsBuilder.rowH());
         if (System.getProperty("os.name", "").toLowerCase().startsWith("mac")) {
-            p.add(new ToggleWidget("Sharp on Retina (restart)", () -> DuskConfig.get().retina, v -> {
-                DuskConfig.get().retina = v;
+            p.add(new ToggleWidget("Sharp on Retina, costs fps (restart)", () -> DuskConfig.get().retinaFull, v -> {
+                DuskConfig.get().retinaFull = v;
                 DuskConfig.save();
             }), SettingsBuilder.rowH());
             p.add(new ToggleWidget("Crisp crosshair on scaled screens", () -> DuskConfig.get().crispCrosshair, v -> {

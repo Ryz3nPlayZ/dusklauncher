@@ -32,8 +32,8 @@ public final class DuskConfig {
     public boolean hudSmoothFont = true;
     /** Keyboard editor layout: "100", "tkl" or "60". */
     public String keyboardLayout = "100";
-    /** macOS: render at the screen's real resolution on Retina displays (read once, at window creation). */
-    public boolean retina = true;
+    /** macOS: render at the screen's real resolution on Retina (4x the pixels, so far lower fps). Off by default; read once, at window creation. Renamed from "retina" so configs saved with it on fall back to off. */
+    public boolean retinaFull = false;
     /** macOS: size and place crosshairs (custom and texture pack) so their pixels land on whole screen pixels. */
     public boolean crispCrosshair = false;
     /** Writes frame times and what slow frames waited for to logs/dusk-perf.log. */
