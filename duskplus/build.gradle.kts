@@ -134,7 +134,14 @@ repositories {
     strictMaven("https://maven.terraformersmc.com/releases/", "TerraformersMC", "com.terraformersmc")
     strictMaven("https://api.modrinth.com/maven", "Modrinth", "maven.modrinth")
     strictMaven("https://www.cursemaven.com", "CurseForge", "curse.maven")
-    strictMaven("https://maven.bawnorton.com/releases", "Bawnorton", "com.github.bawnorton.mixinsquared")
+    // vendored copy first: maven.bawnorton.com goes down (HTTP 530) and is the only host of these builds
+    exclusiveContent {
+        forRepositories(
+            maven(rootDir.resolve("libs/maven")) { name = "VendoredMixinSquared" },
+            maven("https://maven.bawnorton.com/releases") { name = "Bawnorton" },
+        )
+        filter { includeGroup("com.github.bawnorton.mixinsquared") }
+    }
     strictMaven("https://maven.taumc.org/releases", "TauMC", "org.embeddedt.celeritas")
 }
 
