@@ -60,7 +60,8 @@ void main() {
     }
 
     float speed   = length(velocity);
-    int   samples = int(clamp(ceil(speed * float(sampleCount)), 4.0, float(sampleCount)));
+    // the loop below stops at 32, so never ask for more (it divided by 100 and darkened fast turns)
+    int   samples = int(clamp(ceil(speed * float(sampleCount)), 4.0, min(float(sampleCount), 32.0)));
 
     vec2  step         = (blendFactor * velocity) / float(samples);
     float centerOffset = -float(samples) * 0.5;
