@@ -37,6 +37,18 @@ const LIBS_1_8_9: [(&str, &str); 5] = [
 ];
 const LEGACY: &str = "1.8.9";
 
+/// Evergreen HUD, OneClient's HUD pack (synced lyrics, now playing and the
+/// rest, all off until added in the HUD editor), pinned to the 3.10.0 builds
+/// Dusk+ compiles against; both need only OneConfig 1.9+ and polycompose.
+/// Optional: a launch without it still has Dusk+.
+fn evergreen_pin(target: &str) -> Option<&'static str> {
+    match target {
+        LEGACY => Some("SbEQNaUw"),
+        "1.21.11" => Some("YjEX9asb"),
+        _ => None,
+    }
+}
+
 /// The Fabric builds' libraries, pinned by Modrinth version id in [`LIBS`]
 /// order: OneConfig 1.10.4, polycompose 3.1.2 and Fabric Language Kotlin
 /// 1.14.2, the set Dusk+ ran with before OneConfig 1.11 (needing a newer
@@ -153,6 +165,12 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
         Some(Some(jar)) => out.push(jar),
         Some(None) => tracing::warn!("could not get e4mc for {game_version}; in-game hosting will have no address"),
         None => {}
+    }
+    if let Some(pin) = evergreen_pin(target).filter(|_| !have("evergreenhud")) {
+        match pinned_jar(state, "evergreenhud", pin).await {
+            Some(jar) => out.push(jar),
+            None => tracing::warn!("could not get Evergreen HUD for {game_version}; launching without its HUDs"),
+        }
     }
     // No Polydium here: added to every instance it moved the game onto its
     // Vulkan backend, which crashed with Astra and Iris shaders, and its
