@@ -76,6 +76,7 @@ public class LowInputLag extends Module {
                 long before = System.nanoTime();
                 GlFence.clientWait(s, GlFence.FLUSH_COMMANDS_BIT, MAX_WAIT_NANOS);
                 dev.dusk.client.util.PerfLog.gpuWait(System.nanoTime() - before);
+                dev.dusk.client.perf.Perf.gpuWait(System.nanoTime() - before);
             }
         } finally {
             GlFence.delete(s);

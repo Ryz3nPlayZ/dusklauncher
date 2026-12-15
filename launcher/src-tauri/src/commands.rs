@@ -926,6 +926,19 @@ pub async fn install_and_launch(
     } else {
         Vec::new()
     };
+    // the cosmetics catalog lives per instance; one that never had it borrows another's
+    let catalog = dirs.root.join("essential/cosmetics");
+    if !dusk_plus.is_empty() && !catalog.is_dir() {
+        if let Some(from) = crate::cosmetics::catalog_root(&state).and_then(|(_, c)| c.parent().map(|p| p.to_path_buf())) {
+            let _ = tokio::task::spawn_blocking(move || {
+                // copied beside it and renamed, so a cut-off copy is never taken for the whole catalog
+                let part = catalog.with_extension("part");
+                let _ = std::fs::remove_dir_all(&part);
+                copy_tree(&from, &part, &[]).and_then(|_| std::fs::rename(&part, &catalog))
+            })
+            .await;
+        }
+    }
     let ornithe_pylon = match profile.loader {
         Loader::Ornithe => crate::duskplus::pylon_if_missing(&state, &dirs.mods).await,
         _ => None,
@@ -967,6 +980,9 @@ pub async fn install_and_launch(
             }
         }
         if p.loader == Loader::Ornithe {
+            // the 1.8.9 Dusk build signs in with the launcher's cached session and wears the same loadout
+            p.jvm_args.push(format!("-Ddusk.api={}", crate::dusk::api_base()));
+            p.jvm_args.push(format!("-Ddusk.loadout={}", crate::cosmetics::loadout_path(&state.data_dir).display()));
             let mut add_mods: Vec<std::path::PathBuf> = ornithe_pylon.into_iter().collect();
             add_mods.extend(ornithe_dusk);
             add_mods.extend(dusk_plus.iter().cloned());

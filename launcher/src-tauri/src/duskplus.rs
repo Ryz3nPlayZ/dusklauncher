@@ -37,6 +37,40 @@ const LIBS_1_8_9: [(&str, &str); 5] = [
 ];
 const LEGACY: &str = "1.8.9";
 
+/// Evergreen HUD, OneClient's HUD pack (synced lyrics, now playing and the
+/// rest, all off until added in the HUD editor), pinned to the 3.10.0 builds
+/// Dusk+ compiles against; both need only OneConfig 1.9+ and polycompose.
+/// Optional: a launch without it still has Dusk+.
+fn evergreen_pin(target: &str) -> Option<&'static str> {
+    match target {
+        LEGACY => Some("SbEQNaUw"),
+        "1.21.11" => Some("YjEX9asb"),
+        _ => None,
+    }
+}
+
+/// The Fabric builds' libraries, pinned by Modrinth version id in [`LIBS`]
+/// order: OneConfig 1.10.4, polycompose 3.1.2 and Fabric Language Kotlin
+/// 1.14.2, the set Dusk+ ran with before OneConfig 1.11 (needing a newer
+/// Kotlin) broke launches. Taking the newest from Modrinth let an upstream
+/// release drop Dusk+ with no change on our side; a pin moves only when we
+/// move it.
+fn pins(target: &str) -> Option<[&'static str; 3]> {
+    const FLK: &str = "SKW1BTL3";
+    Some(match target {
+        "1.21.1" => ["WRmSeFw8", "itVdSI5W", FLK],
+        "1.21.4" => ["mppAt865", "aQlbM1FE", FLK],
+        "1.21.5" => ["x73VJGuk", "Cla4GJTq", FLK],
+        "1.21.8" => ["B3qkfngg", "po8ti06u", FLK],
+        "1.21.10" => ["zyiU3Ntq", "uWln1w8Z", FLK],
+        "1.21.11" => ["U0BXcWdK", "eCVfhBpC", FLK],
+        "26.1" => ["1FT9UDy4", "aA4NJIld", FLK],
+        "26.2" => ["95sW4TeX", "X26Eflix", FLK],
+        "26.3" => ["y34ihcZy", "4UMUCGTE", FLK],
+        _ => return None,
+    })
+}
+
 /// The fork build a game version runs: exact for 1.21.x, the release line
 /// for 26.x (one build covers 26.1, 26.1.1 and so on). 1.8.9's runs on
 /// Ornithe, the rest on Fabric.
@@ -83,11 +117,12 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
     // 1.8.9 runs on Ornithe: its libraries are pinned below, and e4mc has no build for it
     let legacy = target == LEGACY;
     let need = |id: &str| !legacy && !have(id);
+    let pin = pins(target).unwrap_or_default();
     let (fork, a, b, c, relay) = tokio::join!(
         fork_jar(state, target),
-        library(state, LIBS[0], game_version, need(LIBS[0].0)),
-        library(state, LIBS[1], game_version, need(LIBS[1].0)),
-        library(state, LIBS[2], game_version, need(LIBS[2].0)),
+        library(state, LIBS[0], pin[0], need(LIBS[0].0)),
+        library(state, LIBS[1], pin[1], need(LIBS[1].0)),
+        library(state, LIBS[2], pin[2], need(LIBS[2].0)),
         async {
             // e4mc, so a world hosted from the social screen gets an address
             // friends can join. It sits idle until a world is opened to LAN.
@@ -131,6 +166,12 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
         Some(None) => tracing::warn!("could not get e4mc for {game_version}; in-game hosting will have no address"),
         None => {}
     }
+    if let Some(pin) = evergreen_pin(target).filter(|_| !have("evergreenhud")) {
+        match pinned_jar(state, "evergreenhud", pin).await {
+            Some(jar) => out.push(jar),
+            None => tracing::warn!("could not get Evergreen HUD for {game_version}; launching without its HUDs"),
+        }
+    }
     // No Polydium here: added to every instance it moved the game onto its
     // Vulkan backend, which crashed with Astra and Iris shaders, and its
     // OpenGL mode cost frames. An instance that wants it has it in its mods.
@@ -140,12 +181,32 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
     // OneConfig stops the loader before the game opens. Then this launch
     // goes without Dusk+ rather than not at all.
     let added = out.clone();
-    let ours = tokio::task::spawn_blocking(move || metas(&added)).await.unwrap_or_default();
+    let mut ours = tokio::task::spawn_blocking(move || metas(&added)).await.unwrap_or_default();
+    // An instance copy of a library older than ours need (OneConfig moving to
+    // a newer Kotlin) is updated the way the player would: ours goes in and
+    // theirs is turned off, instead of the launch going without Dusk+.
+    let old = if legacy { Vec::new() } else { stale(&theirs, &ours) };
+    for (i, (id, _)) in LIBS.iter().enumerate().filter(|(_, (id, _))| old.contains(id)) {
+        let Some(jar) = pinned_jar(state, id, pin[i]).await else {
+            tracing::warn!("could not get a newer {id} for {game_version}; launching without Dusk+");
+            return Vec::new();
+        };
+        let j = jar.clone();
+        ours.extend(tokio::task::spawn_blocking(move || metas(&[j])).await.unwrap_or_default());
+        out.push(jar);
+    }
+    let theirs: Vec<_> = theirs.into_iter().filter(|m| !old.iter().any(|o| *o == text(m, "id"))).collect();
     if let Some(why) = clash(&theirs, &ours) {
         tracing::warn!("launching without Dusk+: {why}");
         return Vec::new();
     }
     let mods = mods_dir.to_path_buf();
+    if !old.is_empty() {
+        let m = mods.clone();
+        for off in tokio::task::spawn_blocking(move || turn_off(&jars_in(&m), &old)).await.unwrap_or_default() {
+            tracing::warn!("turned off {}: Dusk+ needs a newer one, which this launch adds", off.display());
+        }
+    }
     if target == LEGACY {
         return out;
     }
@@ -163,10 +224,15 @@ pub async fn jars(state: &AppState, game_version: &str, mods_dir: &Path) -> Vec<
 const BREAKS_WITH_RELAY: [&str; 1] = ["krypton"];
 
 fn turn_off_for_relay(jars: &[PathBuf]) -> Vec<PathBuf> {
+    turn_off(jars, &BREAKS_WITH_RELAY)
+}
+
+/// Renames the jars whose mod id is one of `ids` to `.jar.disabled`.
+fn turn_off(jars: &[PathBuf], ids: &[&str]) -> Vec<PathBuf> {
     let mut off = Vec::new();
     for jar in jars {
         let Some(meta) = crate::mods::fabric_meta(jar) else { continue };
-        if !BREAKS_WITH_RELAY.contains(&text(&meta, "id")) {
+        if !ids.contains(&text(&meta, "id")) {
             continue;
         }
         let to = PathBuf::from(format!("{}.disabled", jar.display()));
@@ -281,6 +347,12 @@ fn clash(theirs: &[serde_json::Value], ours: &[serde_json::Value]) -> Option<Str
         }
     }
     for m in theirs {
+        // a library ours brings in (or updates) has to suit the instance's mods too
+        for (dep, any) in ranges(m, "depends") {
+            if let Some(v) = our_set.get(&dep).filter(|v| !in_ranges(&any, v)) {
+                return Some(format!("{} in the instance's mods needs {dep} {}, ours is {v}", text(m, "id"), any.join(" or ")));
+            }
+        }
         for (other, any) in ranges(m, "breaks") {
             if let Some(v) = our_set.get(&other).filter(|v| in_ranges(&any, v)) {
                 return Some(format!("{} in the instance's mods can't run with {other} {v}", text(m, "id")));
@@ -288,6 +360,17 @@ fn clash(theirs: &[serde_json::Value], ours: &[serde_json::Value]) -> Option<Str
         }
     }
     None
+}
+
+/// The libraries the instance carries in a version one of our jars won't take.
+fn stale(theirs: &[serde_json::Value], ours: &[serde_json::Value]) -> Vec<&'static str> {
+    let have = mod_set(theirs);
+    LIBS.iter()
+        .map(|(id, _)| *id)
+        .filter(|id| {
+            have.get(*id).is_some_and(|v| ours.iter().any(|m| ranges(m, "depends").iter().any(|(d, any)| d == id && !in_ranges(any, v))))
+        })
+        .collect()
 }
 
 /// Fabric's version ranges: any of the alternatives, each a space-separated
@@ -464,11 +547,11 @@ enum Lib {
     Missing(&'static str),
 }
 
-async fn library(state: &AppState, (_, project): (&str, &'static str), game_version: &str, needed: bool) -> Lib {
+async fn library(state: &AppState, (id, project): (&str, &'static str), pin: &str, needed: bool) -> Lib {
     if !needed {
         return Lib::Theirs;
     }
-    match library_jar(state, project, game_version).await {
+    match pinned_jar(state, id, pin).await {
         Some(jar) => Lib::Ours(jar),
         None => Lib::Missing(project),
     }
@@ -498,44 +581,6 @@ pub(crate) fn fresh_jar(dir: &Path) -> Option<PathBuf> {
 /// Notes that the jar in `dir` is the newest Modrinth had just now.
 pub(crate) fn mark_fresh(dir: &Path) {
     let _ = std::fs::write(dir.join(CHECKED), env!("CARGO_PKG_VERSION"));
-}
-
-/// The newest Modrinth build of a library for `game_version`, kept in
-/// `tools/duskplus/libs/<project>/<version>/`, replaced when a newer one is out.
-async fn library_jar(state: &AppState, project: &str, game_version: &str) -> Option<PathBuf> {
-    let dir = state.data_dir.join("tools").join("duskplus").join("libs").join(safe(project)).join(safe(game_version));
-    if let Some(jar) = fresh_jar(&dir) {
-        return Some(jar);
-    }
-    let fetched = async {
-        let ver = mr::project_version_for_loader(&state.client, project, game_version, Some("fabric"))
-            .await
-            .map_err(|e| e.to_string())?;
-        let file = ver.files.iter().find(|f| f.primary).or_else(|| ver.files.first()).ok_or("no file")?;
-        let dest = dir.join(crate::mods::sanitize_filename(&file.filename)?);
-        let dl = download::Download {
-            url: file.url.clone(),
-            dest: dest.clone(),
-            sha1: file.hashes.get("sha1").cloned(),
-            size: Some(file.size),
-        };
-        download::download_one(&state.client, &dl).await.map_err(|e| e.to_string())?;
-        Ok::<_, String>(dest)
-    }
-    .await;
-    match fetched {
-        Ok(jar) => {
-            for old in jars_in(&dir).into_iter().filter(|p| *p != jar) {
-                let _ = std::fs::remove_file(old);
-            }
-            mark_fresh(&dir);
-            Some(jar)
-        }
-        Err(e) => {
-            tracing::warn!("could not fetch {project} for {game_version}: {e}");
-            jars_in(&dir).into_iter().next()
-        }
-    }
 }
 
 /// Pylon, for an Ornithe instance whose mods/ lacks it: Ornithe's 1.8.9 runs
@@ -598,6 +643,13 @@ mod tests {
     }
 
     #[test]
+    fn every_fabric_build_has_pinned_libraries() {
+        for v in ["1.21.1", "1.21.4", "1.21.5", "1.21.8", "1.21.10", "1.21.11", "26.1", "26.2", "26.3"] {
+            assert!(pins(target_for(v).unwrap()).is_some(), "{v}");
+        }
+    }
+
+    #[test]
     fn reads_fabric_version_ranges() {
         let r = |s: &str| vec![s.to_string()];
         assert!(in_ranges(&r(">=1.14.1+kotlin.2.4.20"), "1.14.2+kotlin.2.4.21"));
@@ -632,6 +684,18 @@ mod tests {
         assert!(clash(&[kotlin("1.14.2"), reauth], &ours).unwrap().contains("auto-reauth"));
         let old_hud = json!({"id": "vanillahud", "version": "2.0", "breaks": {"oneconfig": "<2"}});
         assert!(clash(&[kotlin("1.14.2"), old_hud], &ours).unwrap().contains("vanillahud"));
+    }
+
+    #[test]
+    fn spots_instance_libraries_too_old_for_ours() {
+        use serde_json::json;
+        let ours = vec![json!({"id": "oneconfig", "version": "1.11.0", "depends": {"fabric-language-kotlin": ">=1.14.4+kotlin.2.5.0"}})];
+        let kotlin = |v: &str| json!({"id": "fabric-language-kotlin", "version": v});
+        assert_eq!(stale(&[kotlin("1.14.2+kotlin.2.4.21")], &ours), vec!["fabric-language-kotlin"]);
+        assert!(stale(&[kotlin("1.14.5+kotlin.2.5.1")], &ours).is_empty());
+        assert!(stale(&[], &ours).is_empty());
+        let pinned = json!({"id": "oldmod", "version": "1", "depends": {"fabric-language-kotlin": "<1.14.4"}});
+        assert!(clash(&[pinned], &[kotlin("1.14.4+kotlin.2.5.0")]).unwrap().contains("oldmod"));
     }
 
     #[test]

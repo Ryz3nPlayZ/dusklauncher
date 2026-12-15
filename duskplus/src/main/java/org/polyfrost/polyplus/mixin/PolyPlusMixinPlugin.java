@@ -52,6 +52,7 @@ public class PolyPlusMixinPlugin extends ConstraintsMixinPlugin {
         gate("iris.MixinIrisPipelineManager", IRIS);
         gate("iris.MixinIrisTransformPatcher", IRIS);
         gate("argentum.MixinCeleritasBlockEntityLobby", ARGENTUM, CELERITAS);
+        gate("argentum.MixinArgentumEntityInstancing", ARGENTUM);
         gate("argentum.MixinCeleritasShaderChunkRendererLobby", ARGENTUM, CELERITAS);
         gate("argentum.MixinCeleritasShaderLoaderLobby", ARGENTUM, CELERITAS);
     }

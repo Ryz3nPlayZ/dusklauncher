@@ -36,6 +36,14 @@ class BedrockEffectModel private constructor(
             return BedrockEffectModel(geometry, attachments, boneTree.bones)
         }
 
+        /** every top-level bone drawn from the player's root, placed by the pose alone (an emote's props) */
+        fun loose(geometry: BedrockGeometry): BedrockEffectModel {
+            val boneTree = BedrockBoneTreeBuilder(geometry, propagateLightLevels = true) { org.joml.Vector3f() }
+            val attachments = geometry.bones.values.filter { it.parent.isEmpty() }
+                .map { EffectAttachment(PlayerModelBone.ROOT, it.name, boneTree.buildBone(it.name)) }
+            return BedrockEffectModel(geometry, attachments, boneTree.bones)
+        }
+
         private fun buildEffectAttachments(
             geometry: BedrockGeometry,
             buildBone: (String) -> BedrockBoneRenderer,

@@ -39,6 +39,8 @@ public class ChatTimestamps extends Module {
     public static Component decorate(Component content, int ageTicks) {
         ChatTimestamps m = instance;
         if (m == null || !m.enabled()) return content;
+        // servers space their chat with blank and struck-through lines; a lone time there reads as a lost message
+        if (ChatFormatting.stripFormatting(content.getString()).isBlank()) return content;
         long arrived = System.currentTimeMillis() - Math.max(0, ageTicks) * 50L;
         MutableComponent ts = Component.literal(m.formatter().format(new Date(arrived))).withStyle(ChatFormatting.GRAY);
         if (!m.hover.get()) {

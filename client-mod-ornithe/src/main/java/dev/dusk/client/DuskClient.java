@@ -144,6 +144,8 @@ public class DuskClient implements ClientModInitializer {
         MinecraftClientEvents.READY.register(DuskClient::init);
         MinecraftClientEvents.TICK_START.register(DuskClient::tickStart);
         MinecraftClientEvents.TICK_END.register(mc -> {
+            dev.dusk.client.social.Quests.tick(mc);
+            Guard.run("Hypixel location", null, () -> dev.dusk.client.util.HypixelLocation.tick(mc));
             if (modules == null) return;
             modules.tickToggleKeys(mc);
             modules.tick();
@@ -151,6 +153,7 @@ public class DuskClient implements ClientModInitializer {
     }
 
     private static void init(Minecraft mc) {
+        dev.dusk.client.social.Quests.start();
         ModuleManager modules = new ModuleManager();
         menuKey = KeybindRegistry.register(new KeyBinding("key.duskclient.settings", Keyboard.KEY_RSHIFT, "Dusk Client"));
 
@@ -158,6 +161,7 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new Keystrokes());
         modules.register(new CpsCounter());
         modules.register(new FpsDisplay());
+        modules.register(new dev.dusk.client.modules.hud.FpsSpoofer());
         modules.register(new Ping());
         modules.register(new Tps());
         modules.register(new ArmorStatus());
@@ -197,6 +201,7 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new CustomText());
         modules.register(new Battery());
         modules.register(new PlayerCount());
+        modules.register(new dev.dusk.client.modules.hud.Minimap());
         // Movement / render / misc
         modules.register(new ToggleSprint());
         modules.register(new CustomCrosshair());
@@ -206,6 +211,8 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new FovChanger());
         modules.register(new LowFire());
         modules.register(new CleanVoid());
+        modules.register(new dev.dusk.client.modules.render.CustomSkies());
+        modules.register(new dev.dusk.client.modules.render.HideWorldBorder());
         modules.register(new DamageTint());
         modules.register(new Hitbox());
         modules.register(new Particles());
@@ -228,9 +235,12 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new ChatMentions());
         modules.register(new ChatCopy());
         modules.register(new ChatTimestamps());
+        modules.register(new dev.dusk.client.modules.misc.BackgroundFps());
         modules.register(new ChatFilter());
         modules.register(new NameHider());
         modules.register(new HypixelTweaks());
+        modules.register(new dev.dusk.client.modules.misc.HypixelChat());
+        modules.register(new dev.dusk.client.modules.misc.Tipper());
         if (LowInputLag.available()) modules.register(new LowInputLag());
         modules.register(new GlintColor());
         modules.register(new ItemPhysics());
@@ -261,6 +271,14 @@ public class DuskClient implements ClientModInitializer {
         modules.register(new SlotLock());
         modules.register(new CrosshairIndicator());
         modules.register(new LightOverlay());
+        modules.register(new dev.dusk.client.modules.misc.QuickJoin());
+        modules.register(new dev.dusk.client.modules.misc.LobbyTweaks());
+        modules.register(new dev.dusk.client.modules.misc.BlockNotifier());
+        modules.register(new dev.dusk.client.modules.misc.HypixelStats());
+        modules.register(new dev.dusk.client.modules.hud.BedwarsMapName());
+        modules.register(new dev.dusk.client.modules.hud.BedwarsGameMode());
+        modules.register(new dev.dusk.client.modules.hud.TeammatesHud());
+        modules.register(new dev.dusk.client.modules.render.HideArmor());
         // the keys were added after options.txt was read: give them their saved codes
         KeySetting.applySaved(mc, menuKey);
         modules.loadConfig();

@@ -105,7 +105,7 @@ public final class Session {
         buffer = new TsBuffer(cache, keep);
         List<String> cmd = new ArrayList<String>(Arrays.asList(exe.toString(), "-hide_banner", "-loglevel", "warning",
                 "-f", "rawvideo", "-pix_fmt", "bgr0", "-s", frameW + "x" + frameH, "-r", String.valueOf(fps),
-                "-thread_queue_size", "64", "-i", "pipe:0", "-map", "0:v",
+                "-i", "pipe:0", "-map", "0:v",
                 "-vf", "vflip,scale=" + outW + ":" + outH + ":flags=bicubic:out_color_matrix=bt709:out_range=tv,format=" + enc.pixFmt,
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv"));
         cmd.addAll(enc.args);

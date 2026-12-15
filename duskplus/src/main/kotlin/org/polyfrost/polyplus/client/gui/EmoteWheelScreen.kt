@@ -2,12 +2,25 @@
 
 package org.polyfrost.polyplus.client.gui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.launch
 import org.apache.logging.log4j.LogManager
 import org.polyfrost.oneconfig.api.ui.v1.ExperimentalOneConfigUiApi
+import org.polyfrost.oneconfig.api.ui.v1.components.Icon
 import org.polyfrost.oneconfig.api.ui.v1.components.PageDots
+import org.polyfrost.oneconfig.api.ui.v1.components.Text
+import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
+import org.polyfrost.polyplus.client.gui.menuwardrobe.EmoteStillArt
 import org.polyfrost.oneconfig.api.ui.v1.components.RadialMenuItem
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
@@ -72,5 +85,20 @@ private fun EmoteWheelContent(session: WheelSession) {
         } else {
             null
         },
+        slot = { item, index, _, tint -> EmoteSlot(item, slotIds.getOrNull(index), emoteIcon, tint) },
     )
+}
+
+/** each slot shows you mid-emote, so the wheel reads at a glance */
+@Composable
+private fun EmoteSlot(item: RadialMenuItem, emoteId: Int?, emoteIcon: String, tint: Color) {
+    val theme = OneConfigTheme.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        if (emoteId == null) {
+            Icon(EMPTY_ICON, null, Modifier.size(20.dp), tint)
+        } else {
+            EmoteStillArt(emoteId, Modifier.size(44.dp)) { Icon(emoteIcon, null, Modifier.size(20.dp), tint) }
+        }
+        Text(item.label, color = tint, style = theme.typography.small, textAlign = TextAlign.Center, maxLines = 2, modifier = Modifier.widthIn(max = 76.dp))
+    }
 }

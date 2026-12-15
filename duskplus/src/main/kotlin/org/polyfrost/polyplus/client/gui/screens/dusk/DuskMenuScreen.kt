@@ -69,7 +69,6 @@ import org.polyfrost.oneconfig.internal.ui.shell.LocalShell
 import org.polyfrost.oneconfig.internal.ui.shell.ShellController
 import org.polyfrost.polyplus.client.dusk.DuskMenu
 import org.polyfrost.polyplus.client.dusk.DuskModules
-import org.polyfrost.polyplus.client.gui.PolyPlusCosmeticsScreen
 import org.polyfrost.polyplus.client.gui.SOCIAL_ASSETS
 import org.polyfrost.polyplus.client.gui.SocialWindowScrim
 import org.polyfrost.polyplus.client.gui.ThemedIcon
@@ -111,7 +110,7 @@ private val CATEGORY_ORDER = listOf("HUD", "RENDER", "MOVEMENT", "UTILITY")
 private val IN_WINDOW = mapOf(
     "FRIENDS" to null, "PACKS" to "packSearch", "KEYBINDS" to null, "PREFERENCES" to null,
     "PERFORMANCE" to "perf", "WAYPOINTS" to "waypoints", "QUESTS" to "quests", "MEDIA" to "media",
-    "STYLES" to "styleCategories", "STATS" to "stats", "THEMES" to null, "WARDROBE" to null,
+    "STYLES" to "styleCategories", "STATS" to "stats", "THEMES" to null,
 ).filter { (_, needs) -> needs == null || DuskMenu.has(needs) }.keys.toList()
 
 // Dusk+'s own settings trees, drawn as the rail's last section so there is one Dusk Client window
@@ -163,6 +162,13 @@ class DuskMenuScreen(parent: Screen?, start: String? = null) : ShellScreen(Scree
 
     override fun handleKeyPressed(key: Int, modifiers: Int): Boolean {
         val window = social?.takeIf { entry == "FRIENDS" && module == null }
+        // 1.8.9 has no screen key events for DuskMenuKeys, and OneConfig's codes there aren't LWJGL's, which Dusk's key uses
+        //? if <= 1.8.9 {
+        /*if (query.isEmpty() && DuskMenu.isMenuKey(org.lwjgl.input.Keyboard.getEventKey(), 0)) {
+            back()
+            return true
+        }
+        *///?}
         val handled = when (key) {
             InputConstants.KEY_ESCAPE -> window?.escape() == true
             InputConstants.KEY_RETURN, InputConstants.KEY_NUMPADENTER -> window?.enter() == true
@@ -243,7 +249,6 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
                     screen.entry == "STYLES" -> DuskStylesPage { PageHeader(screen, "Styles") }
                     screen.entry == "STATS" -> DuskStatsPage { PageHeader(screen, "Stats") }
                     screen.entry == "THEMES" -> ThemesPage(screen)
-                    screen.entry == "WARDROBE" -> WardrobePage(screen)
                     screen.entry.startsWith(CLIENT) -> key(screen.entry) { ClientConfigPage(screen, screen.entry.removePrefix(CLIENT)) }
                     else -> ModuleGrid(screen)
                 }
@@ -254,7 +259,8 @@ private fun DuskMenuWindow(screen: DuskMenuScreen) {
 
 @Composable
 private fun Rail(screen: DuskMenuScreen, modifier: Modifier) {
-    val pages = remember { withClient(withThemes(DuskMenu.pages())) }
+    // wardrobe and friends live in the home menu (and the pause menu), not in this window
+    val pages = remember { withClient(withThemes(DuskMenu.pages())).filter { it.entry != "WARDROBE" && it.entry != "FRIENDS" } }
     val inWorld = ClientPlatform.inWorld()
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().height(HeaderHeight).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -535,18 +541,6 @@ private fun ClientConfigPage(screen: DuskMenuScreen, id: String) {
                     key(revision, tree) { ConfigScreen(tree, pageKey = "dusk-menu/client/$id", configId = id) }
                 }
             }
-        }
-    }
-}
-
-// Dusk+'s wardrobe (catalog wearables, emotes, Dusk capes) in the window instead of a separate OneConfig page
-@Composable
-private fun WardrobePage(screen: DuskMenuScreen) {
-    val shell = remember { ShellController() }
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        PageHeader(screen, "Wardrobe")
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            CompositionLocalProvider(LocalShell provides shell) { ProvidePopupSounds(false) { PolyPlusCosmeticsScreen() } }
         }
     }
 }

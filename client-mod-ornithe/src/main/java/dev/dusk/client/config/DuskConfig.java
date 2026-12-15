@@ -28,14 +28,12 @@ public final class DuskConfig {
     public String uiStyle = "dusk";
     /** Title screen: the launcher's animated scene (true) or the vanilla panorama. */
     public boolean titleScene = true;
-    /** Title screen: Dusk's menu (true), or the vanilla one. */
-    public boolean duskTitle = true;
     /** HUD text in the smooth sans (true), or the Minecraft font. */
     public boolean hudSmoothFont = true;
     /** Keyboard editor layout: "100", "tkl" or "60". */
     public String keyboardLayout = "100";
-    /** macOS: render at the screen's real resolution on Retina displays (read once, at window creation). */
-    public boolean retina = true;
+    /** macOS: render at the screen's real resolution on Retina (4x the pixels, so far lower fps). Off by default; read once, at window creation. Renamed from "retina" so configs saved with it on fall back to off. */
+    public boolean retinaFull = false;
     /** macOS: size and place crosshairs (custom and texture pack) so their pixels land on whole screen pixels. */
     public boolean crispCrosshair = false;
     /** Writes frame times and what slow frames waited for to logs/dusk-perf.log. */

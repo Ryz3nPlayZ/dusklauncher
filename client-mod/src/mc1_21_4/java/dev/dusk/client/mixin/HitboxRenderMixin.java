@@ -19,7 +19,7 @@ import org.spongepowered.asm.mixin.injection.At;
  */
 @Mixin(EntityRenderDispatcher.class)
 public class HitboxRenderMixin {
-    @WrapOperation(method = "render",
+    @WrapOperation(method = "render*", // 1.21.2+: the box call is in the private overload
             at = @At(value = "INVOKE",
                     target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;renderHitbox(Lcom/mojang/blaze3d/vertex/PoseStack;Lcom/mojang/blaze3d/vertex/VertexConsumer;Lnet/minecraft/world/entity/Entity;FFFF)V"))
     private void duskclient$combatHitbox(PoseStack pose, VertexConsumer lines, Entity entity, float partialTick,

@@ -195,7 +195,7 @@ public class Waypoints extends Module {
     public static void renderWorldLast(Minecraft mc, float partialTicks) {
         Waypoints m = active();
         if (m == null || mc.world == null || mc.player == null || mc.options.hideGui) return;
-        List<Waypoint> list = WaypointStore.current();
+        List<Waypoint> list = dev.dusk.client.waypoints.ChatWaypoints.with(WaypointStore.current());
         if (list.isEmpty()) return;
         float[] mvp = captureMatrix();
         Window window = new Window(mc);

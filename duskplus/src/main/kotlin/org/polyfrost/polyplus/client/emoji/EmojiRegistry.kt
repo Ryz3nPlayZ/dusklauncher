@@ -109,7 +109,14 @@ object EmojiRegistry {
 
     //? if = 1.8.9 {
     /*@JvmStatic
-    fun transformLegacy(text: Text?): Text? = if (text == null || !enabled()) text else legacy(text)
+    fun transformLegacy(text: Text?): Text? {
+        if (text == null || !enabled()) return text
+        // a message with words must never come out of the emoji pass as an empty line
+        val out = runCatching { legacy(text) }.getOrNull() ?: return text
+        return if (plain(out).isBlank() && !plain(text).isBlank()) text else out
+    }
+
+    private fun plain(text: Text): String = text.string.replace(Regex("§."), "")
 
     private fun legacy(text: Text): Text {
         val out: Text = when (text) {

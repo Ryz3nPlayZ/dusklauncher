@@ -22,7 +22,7 @@ import androidx.compose.ui.unit.dp
 import org.polyfrost.oneconfig.api.ui.v1.a11y.A11yRole
 import org.polyfrost.oneconfig.api.ui.v1.components.oneConfigClickable
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
-import org.polyfrost.polyplus.client.gui.SocialFieldShape
+import org.polyfrost.polyplus.client.gui.SocialRowShape
 import org.polyfrost.polyplus.client.gui.lobbyshell.lobbyHover
 import org.polyfrost.polyplus.client.gui.lobbyshell.panel
 
@@ -91,17 +91,22 @@ internal fun Modifier.socialSelectableRow(
     shape: Shape? = null,
     interactionSource: MutableInteractionSource? = null,
 ): Modifier = composed {
-    val outline = shape ?: SocialFieldShape
+    val outline = shape ?: SocialRowShape
     val source = interactionSource ?: remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     val filled = socialRowFilled(selected)
     val edge = when {
-        selected && !filled -> OneConfigTheme.accent
+        selected && !filled -> OneConfigTheme.current.borderColor
         hovered && !selected -> OneConfigTheme.current.borderColor
         else -> Color.Transparent
     }
+    val fill = when {
+        filled -> OneConfigTheme.accent
+        selected -> OneConfigTheme.current.textColor.copy(alpha = 0.08f)
+        else -> Color.Transparent
+    }
     clip(outline)
-        .background(if (filled) OneConfigTheme.accent else Color.Transparent)
+        .background(fill)
         .border(1.dp, edge, outline)
         .hoverable(source)
         .oneConfigClickable(label, onClick, A11yRole.Option, selected = selected, shape = outline, indication = false, interactionSource = source)

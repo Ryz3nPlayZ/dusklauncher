@@ -102,7 +102,7 @@ object DuskModules {
     private fun tree(manager: Any, modules: List<Any>): Tree {
         val tree = Tree.tree()
         tree.id = TREE_ID
-        tree.title = "Dusk Client"
+        tree.title = "Dusk Modules" // "Dusk Client" is Dusk+'s own tile (PolyPlusConfig)
         tree.noCache = true
         tree.saveFunction = Runnable { saveNow() }
         val used = HashSet<String>()
@@ -374,11 +374,12 @@ object DuskModules {
     //?} else
     //private val KEYBOARD = InputConstants.Type.KEYSYM
 
+    // NO_MIRROR only stops the registrar; the settings widget registers the bind itself, so it must not mirror either
     private fun bindOf(key: InputConstants.Key): OneConfigKeybind = when {
         key.value == InputConstants.UNKNOWN.value -> OneConfigKeybind(null, null, KeyModifiers.NONE, 0L) { false }
         key.type == InputConstants.Type.MOUSE -> OneConfigKeybind(null, intArrayOf(key.value), KeyModifiers.NONE, 0L) { false }
         else -> OneConfigKeybind(intArrayOf(key.value), null, KeyModifiers.NONE, 0L) { false }
-    }
+    }.apply { mirrorToVanilla = false }
 
     private fun keyOf(bind: OneConfigKeybind?): InputConstants.Key = when {
         bind == null || !bind.isBound -> InputConstants.UNKNOWN

@@ -268,7 +268,6 @@ public final class DuskApi {
         return List.of(
                 new String[]{"modern", "Modern look", "bool"},
                 new String[]{"hudSmoothFont", "Smooth HUD text", "bool"},
-                new String[]{"duskTitle", "Dusk title screen", "bool"},
                 new String[]{"titleScene", "Animated title scene", "bool"},
                 new String[]{"showAccountTile", "Show account on title screen", "bool"},
                 new String[]{"backgroundPath", "Launcher background (PNG/JPG path, empty for the default)", "text"});
@@ -280,7 +279,6 @@ public final class DuskApi {
         return switch (id) {
             case "modern" -> Theme.modern();
             case "hudSmoothFont" -> c.hudSmoothFont;
-            case "duskTitle" -> c.duskTitle;
             case "titleScene" -> c.titleScene;
             case "showAccountTile" -> c.showAccountTile;
             case "backgroundPath" -> c.backgroundPath;
@@ -293,7 +291,6 @@ public final class DuskApi {
         switch (id) {
             case "modern" -> { Theme.setModern((Boolean) value); return; }
             case "hudSmoothFont" -> c.hudSmoothFont = (Boolean) value;
-            case "duskTitle" -> c.duskTitle = (Boolean) value;
             case "titleScene" -> c.titleScene = (Boolean) value;
             case "showAccountTile" -> c.showAccountTile = (Boolean) value;
             case "backgroundPath" -> c.backgroundPath = ((String) value).trim();

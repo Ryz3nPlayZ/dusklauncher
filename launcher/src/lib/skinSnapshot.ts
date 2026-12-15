@@ -9,7 +9,9 @@
  * stance rather than a mugshot; capes from behind, worn on your own skin.
  */
 import type * as SV from 'skinview3d';
+import type * as THREE from 'three';
 import type { SkinModel } from './api';
+import { buildCatalogModel, type CatalogView } from './catalogMesh';
 
 /* CSS pixels; drawn at 2× so the tiles stay sharp on Retina screens */
 const W = 256;
@@ -110,4 +112,62 @@ export function snapshotLook(look: Look): Promise<string> {
 /** a skin on its own, standing three-quarter on */
 export function snapshotSkin(src: string, model: SkinModel | 'auto' = 'auto'): Promise<string> {
   return snapshotLook({ skin: src, model });
+}
+
+/** slots seen from behind: what hangs off the back */
+const BACK_SLOTS = new Set(['back', 'cape', 'wings']);
+
+/**
+ * A catalog item on its own, framed to its bounds — the in-game wardrobe's
+ * tiles crop a render of the item the same way. The player is there (so the
+ * item hangs off the right joints) but drawn invisible.
+ */
+export function snapshotItem(slot: string, view: CatalogView): Promise<string> {
+  const key = `item|${slot}|${view.key}|${view.texture.length}|${view.texture.slice(-32)}`;
+  let hit = cache.get(key);
+  if (!hit) {
+    hit = (queue = queue.catch(() => undefined).then(async () => {
+      const [v, three] = await Promise.all([viewer(), import('three')]);
+      const p = v.playerObject;
+      const model = await buildCatalogModel(three, view);
+      const skinObj = p.skin as unknown as Record<string, THREE.Object3D>;
+      const parts = model.parts.map(({ part, object }) => {
+        const parent = part === 'root' ? p.skin : skinObj[part];
+        parent.add(object);
+        return { parent, object };
+      });
+      try {
+        p.skin.setInnerLayerVisible(false);
+        p.skin.setOuterLayerVisible(false);
+        v.loadCape(null);
+        v.loadEars(null);
+        p.rotation.set(0, 0, 0);
+        p.skin.resetJoints();
+        v.setSize(W, W);
+        p.updateMatrixWorld(true);
+        const box = new three.Box3();
+        parts.forEach(({ object }) => box.expandByObject(object));
+        if (box.isEmpty()) throw new Error(`${view.key}: nothing to draw`);
+        const sphere = box.getBoundingSphere(new three.Sphere());
+        const back = BACK_SLOTS.has(slot) ? -1 : 1;
+        const dir = new three.Vector3(0.55 * back, 0.3, 0.78 * back).normalize();
+        const half = (v.camera.fov * Math.PI) / 360;
+        v.camera.position.copy(sphere.center).addScaledVector(dir, (sphere.radius / Math.sin(half)) * 1.04);
+        v.camera.lookAt(sphere.center);
+        v.camera.updateProjectionMatrix();
+        v.render();
+        return v.canvas.toDataURL('image/png');
+      } finally {
+        parts.forEach(({ parent, object }) => parent.remove(object));
+        model.dispose();
+        p.skin.setInnerLayerVisible(true);
+        p.skin.setOuterLayerVisible(true);
+        v.setSize(W, H);
+        v.resetCameraPose();
+      }
+    })) as Promise<string>;
+    cache.set(key, hit);
+    hit.catch(() => cache.delete(key));
+  }
+  return hit;
 }

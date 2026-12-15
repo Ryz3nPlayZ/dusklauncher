@@ -24,7 +24,7 @@ public final class MenuFrame {
     static final String VERSION = dev.dusk.client.compat.Compat.modVersion();
 
     public enum Section {
-        MODULES("Modules"), CUSTOMISE("Customise"), GAME("Game");
+        MODULES("Modules"), CUSTOMISE("Customise"), SOCIAL("Social"), GAME("Game");
 
         final String label;
 
@@ -39,7 +39,10 @@ public final class MenuFrame {
         HUD(Section.MODULES, "HUD", Icons.HUD), RENDER(Section.MODULES, "Render", Icons.EYE),
         MOVEMENT(Section.MODULES, "Movement", Icons.RUN), UTILITY(Section.MODULES, "Utility", Icons.WRENCH),
         PACKS(Section.CUSTOMISE, "Packs", Icons.PACK), LAYOUT(Section.CUSTOMISE, "HUD layout", Icons.MOVE, true),
-        MEDIA(Section.GAME, "Media", Icons.MEDIA), KEYBINDS(Section.GAME, "Keybinds", Icons.KEYBOARD), PREFERENCES(Section.GAME, "Preferences", Icons.GEAR);
+        QUESTS(Section.SOCIAL, "Quests", Icons.FLAG), MEDIA(Section.SOCIAL, "Media", Icons.MEDIA),
+        WAYPOINTS(Section.GAME, "Waypoints", Icons.PIN), STATS(Section.GAME, "Stats", Icons.CHART, true),
+        PERFORMANCE(Section.GAME, "Performance", Icons.MONITOR),
+        KEYBINDS(Section.GAME, "Keybinds", Icons.KEYBOARD), PREFERENCES(Section.GAME, "Preferences", Icons.GEAR);
 
         final Section section;
         final String label;
@@ -319,6 +322,9 @@ public final class MenuFrame {
                 break;
             case MEDIA:
                 Compat.setScreen(mc, new dev.dusk.client.media.MediaScreen(hub, dev.dusk.client.media.MediaScreen.VIDEOS));
+                break;
+            case WAYPOINTS:
+                Compat.setScreen(mc, new WaypointsScreen(hub));
                 break;
             default:
                 Compat.setScreen(mc, hub);

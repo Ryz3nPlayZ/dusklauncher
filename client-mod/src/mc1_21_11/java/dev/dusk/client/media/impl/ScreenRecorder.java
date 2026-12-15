@@ -611,12 +611,12 @@ public final class ScreenRecorder {
             // frames arrive already scaled on the GPU, so ffmpeg only converts the colours
             List<String> cmd = new ArrayList<>(List.of(exe.toString(), "-hide_banner", "-loglevel", "warning",
                     "-f", "rawvideo", "-pix_fmt", "rgba", "-s", outW + "x" + outH, "-r", String.valueOf(fps),
-                    "-thread_queue_size", "64", "-i", "pipe:0"));
+                    "-i", "pipe:0"));
             if (audio) {
                 ServerSocket ss = new ServerSocket(0, 1, InetAddress.getLoopbackAddress());
                 ss.setSoTimeout(15_000);
                 audioServer = ss;
-                cmd.addAll(List.of("-f", "s16le", "-ar", String.valueOf(GameAudio.RATE), "-ac", "2", "-thread_queue_size", "1024",
+                cmd.addAll(List.of("-f", "s16le", "-ar", String.valueOf(GameAudio.RATE), "-ac", "2",
                         "-i", "tcp://127.0.0.1:" + ss.getLocalPort()));
             }
             cmd.addAll(List.of("-map", "0:v"));

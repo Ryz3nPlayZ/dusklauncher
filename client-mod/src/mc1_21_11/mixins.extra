@@ -20,3 +20,5 @@ minimap.SpriteContentsAccessor
 minimap.MapBlockUpdateMixin
 # Hosted worlds: friends on offline accounts may join, on every version
 host.HostedOfflineLoginMixin
+# FPS Spoofer in F3; 1.21.8 layer has its own copy for the older overlay
+FpsSpoofMixin

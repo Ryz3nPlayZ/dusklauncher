@@ -21,7 +21,8 @@ public abstract class SoundChangerMixin {
             at = @At("RETURN"), cancellable = true)
     private void dusk$soundChanger(SoundInstance sound, Sound entry, SoundCategory category, CallbackInfoReturnable<Float> cir) {
         float vanilla = cir.getReturnValueF();
-        float changed = SoundChanger.volume(sound.getLocation().getPath(), vanilla);
+        String path = sound.getLocation().getPath();
+        float changed = dev.dusk.client.modules.misc.LobbyTweaks.volume(path, SoundChanger.volume(path, vanilla));
         if (changed != vanilla) cir.setReturnValue(changed);
     }
 }

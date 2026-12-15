@@ -39,20 +39,6 @@ object PolyPlusOneConfigIntegration {
         "waveycapes", "zoomify",
     )
 
-    private val wardrobePage = object : OneConfigPage(
-        "polyplus:wardrobe",
-        PageText.translatable("polyplus.page.wardrobe", "Wardrobe"),
-        "assets/polyplus/ico/stars.svg",
-        PageGroup.PERSONALIZATION,
-    ) {
-        override val order: Int get() = 150
-
-        override val showInSidebar: Boolean get() = !DuskMenu.present
-
-        @Composable
-        override fun Content() = ProvidePopupSounds(false) { PolyPlusCosmeticsScreen() }
-    }
-
     private val oneClientGroup = PageGroup.create(
         "polyplus:oneclient",
         PageText.translatable("polyplus.pagegroup.oneclient", "Dusk Client"),
@@ -96,7 +82,6 @@ object PolyPlusOneConfigIntegration {
     private val screensPage = oneClientPages.last() as OneClientConfigPage
 
     fun register() {
-        if (OneConfigPages.byId(wardrobePage.id) == null) OneConfigPages.register(wardrobePage)
         oneClientPages.forEach { OneConfigPages.registerIfAbsent(it) }
         ModCardIcons.register { modId, defaultIcon -> modCardIcon(modId, defaultIcon) }
         ModSortModes.register(DefaultModOrder.recommendedMode)
@@ -105,9 +90,10 @@ object PolyPlusOneConfigIntegration {
 
     @JvmStatic
     fun openCosmetics() {
-        if (!DuskMenu.present) return OneConfigUI.open(wardrobePage)
-        val host = ClientPlatform.currentScreen()?.takeUnless { OneConfigUI.isOneConfigScreen(it) }
-        ClientPlatform.setScreen(DuskMenuScreen(host, "WARDROBE"))
+        val current = ClientPlatform.currentScreen()
+        if (current is PolyPlusLobbyScreen) return current.showPage(LobbyPage.Wardrobe)
+        // one wardrobe everywhere: the home menu's, over the screen that asked for it
+        ClientPlatform.setScreen(WardrobeOverlayScreen(current?.takeUnless { OneConfigUI.isOneConfigScreen(it) }))
     }
 
     fun openCosmeticsFromKeybind() {

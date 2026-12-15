@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.joml.Vector3f
+import org.polyfrost.polyplus.client.emotes.EmoteWheels
 import org.polyfrost.polyplus.client.PolyPlusClient
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.cosmetics.CosmeticLoadProgress
@@ -260,8 +261,10 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
         val wheelPicking = view == WardrobeView.Wheel && type == CosmeticType.Emote
         val capeSlot = RackSlot.of(type) == RackSlot.Cape
         val capes = if (capeSlot) mojangCapes else emptyList()
+        // on the wheel tab, the check mark means "already on this wheel"
+        val onWheel = if (wheelPicking) EmoteWheels.slots().filterNotNull().toSet() else null
         val entries = capes.map { PickerEntry("cape-${it.id}", it.name, it.active, null, it) } +
-            items.filter { sameRackSlot(it.type, type) && it.owned }.map { PickerEntry("item-${it.groupId}", it.name, it.equipped, it, null) }
+            items.filter { sameRackSlot(it.type, type) && it.owned }.map { PickerEntry("item-${it.groupId}", it.name, onWheel?.contains(it.groupId) ?: it.equipped, it, null) }
         val chosen = (entries.firstOrNull { it.item != null && it.item.groupId == selectedItem?.groupId && it.item.type == selectedItem.type }
             ?: entries.firstOrNull { it.cape?.id == selectedCape?.id && it.cape != null }).takeUnless { wheelPicking }
         val target = (chosen ?: entries.firstOrNull { it.equipped }).takeUnless { wheelPicking }
@@ -284,7 +287,11 @@ private fun WardrobeContent(online: Boolean, onBack: () -> Unit, onMarketplace: 
                 val item = entry.item
                 if (wheelPicking && item != null) {
                     addEmoteToWheel(item, wheelSlot) { status = it }
-                    wheelSlot = null
+                    // filling slot by slot: move on to the next empty one
+                    wheelSlot = wheelSlot?.let { from ->
+                        val slots = EmoteWheels.slots()
+                        (1 until EmoteWheels.SLOT_COUNT).map { (from + it) % EmoteWheels.SLOT_COUNT }.firstOrNull { slots[it] == null }
+                    }
                 } else {
                     selected = item?.let { it.type to it.groupId }
                     selectedCape = entry.cape

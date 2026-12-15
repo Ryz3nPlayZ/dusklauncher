@@ -3,6 +3,7 @@
 package org.polyfrost.polyplus.client.gui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +49,7 @@ fun HudRadialMenu(
     title: String,
     subtitle: String?,
     below: (@Composable () -> Unit)? = null,
+    slot: (@Composable (item: RadialMenuItem, index: Int, highlighted: Boolean, tint: Color) -> Unit)? = null,
 ) {
     RadialMenu(
         items = items,
@@ -61,6 +63,7 @@ fun HudRadialMenu(
         sounds = RadialMenuDefaults.silent,
         pixelRatio = hudPixelRatio,
         below = below,
+        slot = slot,
     )
 }
 

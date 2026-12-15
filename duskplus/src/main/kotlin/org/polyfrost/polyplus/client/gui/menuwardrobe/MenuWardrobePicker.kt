@@ -255,7 +255,7 @@ internal fun SlotPicker(model: PickerModel, modifier: Modifier = Modifier) {
                     placeholder = "Search ${model.type.displayName.lowercase()}",
                     size = ControlSize.Regular,
                 )
-                Segmented(filters, filter, { filter = it }, label = { it.label })
+                Segmented(filters, filter, { filter = it }, label = { if (it == PickerFilter.Equipped && model.picksToWheel) "On wheel" else it.label })
                 model.note?.let { PanelHint(it) }
             }
             Box(

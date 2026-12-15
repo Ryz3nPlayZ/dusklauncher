@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,13 +26,14 @@ import org.polyfrost.oneconfig.api.ui.v1.components.ControlSize
 import org.polyfrost.oneconfig.api.ui.v1.components.IconButton
 import org.polyfrost.oneconfig.api.ui.v1.components.IconButtonStyle
 import org.polyfrost.oneconfig.api.ui.v1.components.SurfaceKind
-import org.polyfrost.oneconfig.api.ui.v1.components.TextButton
+import org.polyfrost.oneconfig.api.ui.v1.components.Icon
 import org.polyfrost.oneconfig.api.ui.v1.components.rememberHoverState
 import org.polyfrost.oneconfig.api.ui.v1.components.selectableCard
 import org.polyfrost.oneconfig.api.ui.v1.components.themedSurface
 import org.polyfrost.oneconfig.api.ui.v1.theme.OneConfigTheme
 import org.polyfrost.polyplus.client.cosmetics.CosmeticCatalog
 import org.polyfrost.polyplus.client.emotes.EmoteWheels
+import org.polyfrost.polyplus.client.gui.menuwardrobe.EmoteStillArt
 import org.polyfrost.polyplus.client.network.http.responses.CosmeticType
 import org.polyfrost.oneconfig.api.ui.v1.components.Text
 
@@ -92,19 +92,27 @@ internal fun EmoteWheelEditor(
                 tooltip = null,
                 sound = null,
             )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (wheelCount < EmoteWheels.MAX_WHEELS) {
-                TextButton("New wheel", "plus", {
-                    if (EmoteWheels.addWheel()) onSelectSlot(null)
-                }, sound = null)
-            }
-            if (wheelCount > 1) {
-                TextButton("Remove", "trash", {
+            IconButton(
+                "plus",
+                "New wheel",
+                { if (EmoteWheels.addWheel()) onSelectSlot(null) },
+                enabled = wheelCount < EmoteWheels.MAX_WHEELS,
+                style = IconButtonStyle.Framed,
+                size = ControlSize.Compact,
+                sound = null,
+            )
+            IconButton(
+                "trash",
+                "Remove this wheel",
+                {
                     EmoteWheels.removeWheel(wheelIndex)
                     onSelectSlot(null)
-                }, sound = null)
-            }
+                },
+                enabled = wheelCount > 1,
+                style = IconButtonStyle.Framed,
+                size = ControlSize.Compact,
+                sound = null,
+            )
         }
 
         BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -115,7 +123,7 @@ internal fun EmoteWheelEditor(
                         for (col in 0..2) {
                             val slot = WHEEL_GRID_ORDER.indexOf(row to col)
                             if (slot < 0) {
-                                Spacer(Modifier.size(cell))
+                                WheelCenter(selectedSlot, slots.count { it != null }, Modifier.size(cell))
                             } else {
                                 WheelSlotCell(
                                     slotNumber = slot + 1,
@@ -133,14 +141,24 @@ internal fun EmoteWheelEditor(
             }
         }
 
+    }
+}
+
+/** the wheel's hub says what a click does next */
+@Composable
+private fun WheelCenter(selectedSlot: Int?, filled: Int, modifier: Modifier) {
+    val theme = OneConfigTheme.current
+    Column(modifier.padding(4.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
-            if (selectedSlot == null) {
-                "Click an emote to add it to the wheel, or pick a slot first to choose where it goes."
-            } else {
-                "Click an emote to put it in the selected slot."
-            },
+            if (selectedSlot == null) "$filled / 8" else "Slot ${selectedSlot + 1}",
+            color = theme.textColor,
+            style = theme.typography.body.copy(fontWeight = FontWeight.Medium),
+        )
+        Text(
+            if (selectedSlot == null) "Pick a slot, then an emote" else "Pick an emote below",
             color = theme.textColorSecondary,
-            style = OneConfigTheme.current.typography.small,
+            style = theme.typography.small.copy(fontSize = 10.sp),
+            textAlign = TextAlign.Center,
         )
     }
 }
@@ -176,14 +194,17 @@ private fun WheelSlotCell(
             ),
     ) {
         if (emoteId != null) {
-            CosmeticThumbnail(
-                source = null,
-                type = CosmeticType.Emote,
-                previewKey = "wheel-$emoteId",
-                modifier = Modifier.fillMaxSize().padding(bottom = 16.dp),
-                checker = false,
-                coverAssetId = coverForEmote(emoteId),
-            )
+            val art = Modifier.fillMaxSize().padding(top = 4.dp, bottom = 18.dp)
+            EmoteStillArt(emoteId, art) {
+                CosmeticThumbnail(
+                    source = null,
+                    type = CosmeticType.Emote,
+                    previewKey = "wheel-$emoteId",
+                    modifier = art,
+                    checker = false,
+                    coverAssetId = coverForEmote(emoteId),
+                )
+            }
             if (name != null) {
                 CardLabel(
                     name,
@@ -205,12 +226,14 @@ private fun WheelSlotCell(
                 )
             }
         } else {
-            Text(
-                "Empty",
-                modifier = Modifier.align(Alignment.Center),
-                color = theme.textColorSecondary,
-                style = OneConfigTheme.current.typography.body.copy(fontSize = 10.sp),
-            )
+            Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon("plus", null, Modifier.size(16.dp), if (selected) theme.textColor else theme.textColorSecondary)
+                Text(
+                    "$slotNumber",
+                    color = theme.textColorSecondary,
+                    style = OneConfigTheme.current.typography.body.copy(fontSize = 10.sp),
+                )
+            }
         }
     }
 }

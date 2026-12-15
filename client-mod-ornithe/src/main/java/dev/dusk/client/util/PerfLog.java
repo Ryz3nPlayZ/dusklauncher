@@ -272,7 +272,7 @@ public final class PerfLog {
             write("==== " + new SimpleDateFormat("yyyy-MM-dd").format(new Date()) + "  Java "
                     + System.getProperty("java.version") + " " + System.getProperty("os.arch") + "  "
                     + GL11.glGetString(GL11.GL_RENDERER) + "  " + mc.width + "x" + mc.height
-                    + " (scale " + HiDpi.scale() + ")  max fps " + mc.options.fpsLimit
+                    + " (scale " + HiDpi.density() + ")  max fps " + mc.options.fpsLimit
                     + ", vsync " + mc.options.vsync + ", vbo " + mc.options.useVbo
                     + ", distance " + mc.options.viewDistance
                     + ", heap " + (Runtime.getRuntime().maxMemory() >> 20) + " MB");

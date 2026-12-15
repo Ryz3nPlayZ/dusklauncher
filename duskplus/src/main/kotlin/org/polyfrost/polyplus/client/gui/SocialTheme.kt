@@ -148,6 +148,11 @@ internal val SocialFieldShape: Shape
     @Composable
     get() = OneConfigTheme.shapes.medium
 
+/** list rows and cards: a fixed corner so they nest inside the window instead of following the theme's pill fields */
+internal val SocialRowShape: Shape
+    @Composable
+    get() = OneConfigTheme.shape(12.dp)
+
 internal val SocialControlBackground: Color
     @Composable get() = OneConfigTheme.current.componentBackground
 

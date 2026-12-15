@@ -36,6 +36,8 @@ class EmoteRig private constructor(private val bones: List<Bone>) {
         /** the pivot relative to the parent's */
         val restPosition: Vector3f,
         val restRotation: Vector3f,
+        /** a bone that carries something drawn of its own, a prop the emote holds */
+        val prop: Boolean = false,
     ) {
         /** bone space to model space, for the pose being evaluated */
         val chain = Matrix4f()
@@ -86,6 +88,16 @@ class EmoteRig private constructor(private val bones: List<Bone>) {
             // the player model applies a part's rotation and scale to its own resting pose
             out[part.serializedName] = BoneTransform(
                 position = Vector3f(rest.x - REST_PIVOT.getValue(part).x, REST_PIVOT.getValue(part).y - rest.y, rest.z - REST_PIVOT.getValue(part).z),
+                rotation = Vector3f(d[0], d[1], d[2]),
+                scale = Vector3f(d[3], d[4], d[5]),
+            )
+        }
+        // each prop where its chain puts it, for [props]'s loose bones; y goes down the other way there
+        for (bone in bones) {
+            if (!bone.prop) continue
+            val d = decompose(bone.chain.get3x3(linear))
+            out[PROP + bone.name] = BoneTransform(
+                position = Vector3f(bone.chain.m30(), -bone.chain.m31(), bone.chain.m32()),
                 rotation = Vector3f(d[0], d[1], d[2]),
                 scale = Vector3f(d[3], d[4], d[5]),
             )
@@ -153,6 +165,7 @@ class EmoteRig private constructor(private val bones: List<Bone>) {
                         Math.toRadians(definition.rotation.y.toDouble()).toFloat(),
                         Math.toRadians(definition.rotation.z.toDouble()).toFloat(),
                     ),
+                    prop = definition.cubes.isNotEmpty() && partOf(definition.name) == null,
                 )
             }
             return EmoteRig(bones)
@@ -204,6 +217,20 @@ class EmoteRig private constructor(private val bones: List<Bone>) {
                 kotlin.math.atan2(-rotation.m10(), -rotation.m20()) to 0f
             }
             return floatArrayOf(alpha, beta, gamma, scales[0], scales[1], scales[2])
+        }
+
+        /** what a prop bone's place is called in [pose]'s answer, so it never reads as a player part */
+        const val PROP = "prop:"
+
+        /**
+         * The props of an emote's rig: every bone that draws something, unparented and unturned,
+         * named as [pose] names their places. Null when the rig draws nothing.
+         */
+        fun props(geometry: BedrockGeometry, partOf: (String) -> PlayerModelBone? = { PlayerModelBone.fromBedrockNameOrNull(it) }): BedrockGeometry? {
+            val bones = geometry.bones.values
+                .filter { it.cubes.isNotEmpty() && partOf(it.name) == null }
+                .associate { PROP + it.name to it.copy(name = PROP + it.name, parent = "", rotation = Vector3f()) }
+            return if (bones.isEmpty()) null else geometry.copy(bones = bones)
         }
 
         /** a Y turn this close to +-90 degrees has its other two angles tangled */

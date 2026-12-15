@@ -3,13 +3,16 @@ package dev.dusk.client.modules.misc;
 import dev.dusk.client.module.Category;
 import dev.dusk.client.module.Module;
 import dev.dusk.client.module.setting.BoolSetting;
+import dev.dusk.client.module.setting.IntSetting;
 import dev.dusk.client.module.setting.TextSetting;
+import dev.dusk.client.util.AutoChat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.options.ServerListEntry;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -33,10 +36,21 @@ public class HypixelTweaks extends Module {
     /** "[MVP+] Name: gg" and the like; the part before ": " is checked for your own name. */
     private static final Pattern OTHERS_GG = Pattern.compile(
             "^(.{1,64}?): (gg|gl|glhf|gl hf|gg wp|ggwp|good game|good luck|gf)[!. ]*$", Pattern.CASE_INSENSITIVE);
-    private static final int SEND_DELAY_TICKS = 20, SEND_COOLDOWN_MS = 10_000;
+    /** HyChatter's casual-event endings (GPL-3.0, TomekoYT). */
+    private static final Pattern CASUAL_END = Pattern.compile("^(?:MINOR EVENT! .+ in .+ ended"
+            + "|DRAGON EGG OVER! Earned [\\d,]+XP [\\d,]g clicking the egg \\d+ times|GIANT CAKE! Event ended! Cake's gone!"
+            + "|PIT EVENT ENDED: .+ \\[INFO])$");
+    private static final int SEND_DELAY_MS = 1000, SEND_COOLDOWN_MS = 10_000;
+    private static final Random RANDOM = new Random();
 
     private final BoolSetting autoGg = add(new BoolSetting("autoGg", "Auto GG", true), "Chat");
     private final TextSetting ggMessage = add(new TextSetting("ggMessage", "GG message", "gg", 32), "Chat");
+    // HyChatter's Auto GG extras (GPL-3.0, TomekoYT)
+    private final IntSetting ggDelay = add(new IntSetting("ggDelay", "GG delay", 1, 0, 5, 1, "s"), "Chat");
+    private final TextSetting ggSecond = add(new TextSetting("ggSecond", "Second GG message (blank = none)", "", 64), "Chat");
+    private final IntSetting ggSecondDelay = add(new IntSetting("ggSecondDelay", "Second message delay", 1, 0, 5, 1, "s"), "Chat");
+    private final BoolSetting ggRandomCase = add(new BoolSetting("ggRandomCase", "Random casing", false), "Chat");
+    private final BoolSetting ggCasual = add(new BoolSetting("ggCasual", "GG after casual events too", false), "Chat");
     private final BoolSetting autoGl = add(new BoolSetting("autoGl", "Auto GL at game start", false), "Chat");
     private final TextSetting glMessage = add(new TextSetting("glMessage", "GL message", "gl", 32), "Chat");
     private final BoolSetting hideLobbyJoins = add(new BoolSetting("hideLobbyJoins", "Hide lobby join messages", true), "Chat");
@@ -46,8 +60,6 @@ public class HypixelTweaks extends Module {
 
     private record Spam(BoolSetting on, Pattern pattern) {}
 
-    private String pending;
-    private int sendIn = -1;
     private long lastSent;
 
     public HypixelTweaks() {
@@ -95,31 +107,34 @@ public class HypixelTweaks extends Module {
             String own = Minecraft.getInstance().getSession().getUsername();
             if (gg.matches() && !gg.group(1).toLowerCase(Locale.ROOT).contains(own.toLowerCase(Locale.ROOT))) return false;
         }
-        if (m.autoGg.get() && GAME_END.matcher(text).matches()) m.queue(m.ggMessage.get());
-        else if (m.autoGl.get() && GAME_START.matcher(text).matches()) m.queue(m.glMessage.get());
+        boolean ended = GAME_END.matcher(text).matches() || (m.ggCasual.get() && CASUAL_END.matcher(text).matches());
+        if (m.autoGg.get() && ended) {
+            if (m.queue(m.ggMessage.get(), m.ggDelay.get() * 1000L) && !m.ggSecond.get().isBlank()) {
+                AutoChat.send("/ac " + m.casing(m.ggSecond.get()), (m.ggDelay.get() + m.ggSecondDelay.get()) * 1000L);
+            }
+        } else if (m.autoGl.get() && GAME_START.matcher(text).matches()) m.queue(m.glMessage.get(), SEND_DELAY_MS);
         return true;
     }
 
-    private void queue(String message) {
-        if (sendIn >= 0 || System.currentTimeMillis() - lastSent <= SEND_COOLDOWN_MS) return;
-        pending = message;
-        sendIn = SEND_DELAY_TICKS;
+    /** Queues one /ac line unless one went out in the last few seconds; true when queued. */
+    private boolean queue(String message, long delayMs) {
+        long now = System.currentTimeMillis();
+        if (message.isBlank() || now - lastSent <= SEND_COOLDOWN_MS) return false;
+        lastSent = now;
+        // /ac reaches everyone in the game even from party or guild chat
+        AutoChat.send("/ac " + casing(message), delayMs);
+        return true;
+    }
+
+    private String casing(String s) {
+        if (!ggRandomCase.get()) return s.trim();
+        StringBuilder b = new StringBuilder();
+        for (char c : s.trim().toCharArray()) b.append(RANDOM.nextBoolean() ? Character.toUpperCase(c) : Character.toLowerCase(c));
+        return b.toString();
     }
 
     @Override
     public void tick() {
-        if (sendIn < 0 || --sendIn > 0) return;
-        sendIn = -1;
-        Minecraft mc = Minecraft.getInstance();
-        String msg = pending == null ? "" : pending.trim();
-        if (mc.player == null || msg.isEmpty() || !onHypixel()) return;
-        lastSent = System.currentTimeMillis();
-        // /ac reaches everyone in the game even from party or guild chat
-        mc.player.sendChat("/ac " + msg);
-    }
-
-    @Override
-    protected void onDisable() {
-        sendIn = -1;
+        AutoChat.tick();
     }
 }

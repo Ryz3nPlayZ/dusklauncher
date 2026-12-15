@@ -836,7 +836,9 @@ async fn install_missing(
     profile: &Profile,
     dir: &std::path::Path,
     wanted: &[(&'static str, &'static str)],
+    pins: &std::collections::HashSet<String>,
 ) -> Vec<Added> {
+    let pins = std::sync::Arc::new(pins.clone());
     let held = {
         let dir = dir.to_path_buf();
         tokio::task::spawn_blocking(move || fabric_mod_ids(&dir)).await.unwrap_or_default()
@@ -850,11 +852,15 @@ async fn install_missing(
             continue;
         }
         let (app, limit, dir) = (app.clone(), limit.clone(), dir.to_path_buf());
-        let (profile_id, game_version) = (profile.id.clone(), profile.game_version.clone());
+        let (profile_id, game_version, pins) = (profile.id.clone(), profile.game_version.clone(), pins.clone());
         jobs.spawn(async move {
             let _permit = limit.acquire_owned().await.ok()?;
             let state = app.state::<AppState>();
-            let ver = mr::project_version_for_loader(&state.client, project, &game_version, Some("fabric")).await.ok()?;
+            let mut vers = mr::project_versions_for_loader(&state.client, project, &game_version, Some("fabric")).await.ok()?;
+            let ver = match vers.iter().position(|v| pins.contains(&v.id)) {
+                Some(i) => vers.swap_remove(i),
+                None => mr::newest_preferring_release(vers)?,
+            };
             let (deps, version_id) = (ver.dependencies.clone(), ver.id.clone());
             let file = install_version_file(app.clone(), state, profile_id, "mod", dir, ver).await.ok()?.filename;
             Some(Added { project: project.to_string(), version_id, file, deps })
@@ -867,6 +873,22 @@ async fn install_missing(
         }
     }
     added
+}
+
+/// The Modrinth version ids in Performium's pack for this game version (MIT,
+/// one pack per version, each tested as a set). A mod we share with it takes
+/// their build instead of the newest: Sodium 0.9.3 for 26.3 shut out every
+/// Iris build there was. Empty offline or on a version Performium skips.
+async fn performium_pins(client: &reqwest::Client, game_version: &str) -> std::collections::HashSet<String> {
+    let pack = async {
+        let ver = mr::project_version_for_loader(client, "performium-was-taken", game_version, Some("fabric")).await.ok()?;
+        mr::parse_mrpack_index(&mr::download_mrpack(client, &ver).await.ok()?).ok()
+    };
+    let Some(index) = pack.await else { return Default::default() };
+    // https://cdn.modrinth.com/data/<project>/versions/<version>/<file>
+    index.files.iter().flat_map(|f| &f.downloads)
+        .filter_map(|url| Some(url.split("/versions/").nth(1)?.split('/').next()?.to_string()))
+        .collect()
 }
 
 /// A mod [`install_missing`] put in mods/.
@@ -934,7 +956,7 @@ pub async fn ensure_fabric_api(app: &AppHandle, profile: &Profile, dir: &std::pa
     if has_it(dir.to_path_buf()).await {
         return true;
     }
-    install_missing(app, profile, dir, &[FABRIC_API]).await;
+    install_missing(app, profile, dir, &[FABRIC_API], &Default::default()).await;
     has_it(dir.to_path_buf()).await
 }
 
@@ -1017,7 +1039,8 @@ pub async fn install_dusk_essentials(
         return Err("Dusk Essentials is for Fabric instances.".into());
     }
     let held = fabric_mod_ids(&dir);
-    let added = install_missing(&app, &profile, &dir, &dusk_essentials(&profile.game_version)).await;
+    let pins = performium_pins(&state.client, &profile.game_version).await;
+    let added = install_missing(&app, &profile, &dir, &dusk_essentials(&profile.game_version), &pins).await;
     let deps: Vec<_> = added.iter().flat_map(|a| a.deps.iter().cloned()).collect();
     let count = added.len();
     // nothing resolved on a fresh instance: Modrinth is unreachable, and the
@@ -1051,7 +1074,8 @@ pub async fn install_performance_mods(
     }
     let mut wanted = vec![FABRIC_API];
     wanted.extend_from_slice(PERFORMANCE_MODS);
-    let added = install_missing(&app, &profile, &dir, &wanted).await;
+    let pins = performium_pins(&state.client, &profile.game_version).await;
+    let added = install_missing(&app, &profile, &dir, &wanted, &pins).await;
     let deps = added.iter().flat_map(|a| a.deps.iter().cloned()).collect();
     install_required_deps(&app, &state, &profile, &dir, deps).await;
     step_back_clashes(&app, &state, &profile, &dir, &added).await;

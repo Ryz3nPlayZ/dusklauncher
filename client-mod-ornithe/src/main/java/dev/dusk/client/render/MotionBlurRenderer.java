@@ -8,6 +8,7 @@ import net.minecraft.entity.Entity;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.ARBFramebufferObject;
 import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.EXTPackedDepthStencil;
 import org.lwjgl.opengl.GL11;
@@ -48,10 +49,15 @@ public final class MotionBlurRenderer {
     private static boolean broken;
     private static int velocityProgram, blendProgram, maxProgram, mixProgram;
     private static boolean depthUnavailable;
+    /** Frames in a row the depth copy failed; one bad frame no longer turns velocity blur off for good. */
+    private static int depthFailures;
 
     private static int width, height;
     private static int colorTex, depthTex, prevTex;
     private static int depthFormat;
+    /** Our framebuffer with depthTex attached, the target of the depth blit. */
+    private static int depthFbo;
+    private static boolean loggedDepth;
     private static final int[] history = new int[MAX_HISTORY];
     private static final double[] historyTime = new double[MAX_HISTORY];
     private static int historyWrite, historyFilled;
@@ -216,12 +222,20 @@ public final class MotionBlurRenderer {
         try {
             GL13.glActiveTexture(GL13.GL_TEXTURE1);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTex);
-            GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-            if (GL11.glGetError() != GL11.GL_NO_ERROR && !retryDepthFormat()) {
-                LOG.warn("Motion blur: couldn't read the depth buffer, so velocity blur is off");
-                depthUnavailable = true;
+            // errors other code left this frame would otherwise read as ours
+            while (GL11.glGetError() != GL11.GL_NO_ERROR) { /* someone else's */ }
+            boolean blitted = blitDepth();
+            if (!blitted) GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
+            if (!loggedDepth) logDepth(blitted);
+            if (!blitted && GL11.glGetError() != GL11.GL_NO_ERROR && !retryDepthFormat()) {
+                if (++depthFailures >= 120) {
+                    LOG.warn("Motion blur: couldn't read the depth buffer (format 0x" + Integer.toHexString(depthFormat)
+                            + "), so velocity blur is off until the window is resized or the module toggled");
+                    depthUnavailable = true;
+                }
                 return;
             }
+            depthFailures = 0;
             GL13.glActiveTexture(GL13.GL_TEXTURE0);
             GL11.glBindTexture(GL11.GL_TEXTURE_2D, colorTex);
             GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
@@ -245,13 +259,101 @@ public final class MotionBlurRenderer {
         }
     }
 
-    /** The other depth format (with or without stencil); true when that one copies. */
+    /**
+     * Copies the world's depth into depthTex with a framebuffer blit. glCopyTexSubImage2D from a depth
+     * renderbuffer can come back empty without an error on macOS's GL-over-Metal, which left the shader
+     * seeing depth 0 everywhere (its hand check) and drawing no blur. False when there is no FBO to blit from.
+     */
+    private static boolean blitDepth() {
+        if (depthFbo < 0) return false;
+        try {
+            if (!org.lwjgl.opengl.GLContext.getCapabilities().GL_ARB_framebuffer_object) return false;
+            int read = GL11.glGetInteger(ARBFramebufferObject.GL_READ_FRAMEBUFFER_BINDING);
+            if (read == 0) return false;
+            int draw = GL11.glGetInteger(ARBFramebufferObject.GL_DRAW_FRAMEBUFFER_BINDING);
+            if (depthFbo == 0) {
+                depthFbo = ARBFramebufferObject.glGenFramebuffers();
+                // bound to both targets so read buffer can be NONE too (depth-only FBOs are incomplete otherwise on old drivers)
+                ARBFramebufferObject.glBindFramebuffer(ARBFramebufferObject.GL_FRAMEBUFFER, depthFbo);
+                GL11.glReadBuffer(GL11.GL_NONE);
+                ARBFramebufferObject.glBindFramebuffer(ARBFramebufferObject.GL_READ_FRAMEBUFFER, read);
+                boolean packed = depthFormat == EXTPackedDepthStencil.GL_DEPTH24_STENCIL8_EXT;
+                ARBFramebufferObject.glFramebufferTexture2D(ARBFramebufferObject.GL_DRAW_FRAMEBUFFER,
+                        packed ? ARBFramebufferObject.GL_DEPTH_STENCIL_ATTACHMENT : ARBFramebufferObject.GL_DEPTH_ATTACHMENT,
+                        GL11.GL_TEXTURE_2D, depthTex, 0);
+                GL11.glDrawBuffer(GL11.GL_NONE);
+            }
+            ARBFramebufferObject.glBindFramebuffer(ARBFramebufferObject.GL_DRAW_FRAMEBUFFER, depthFbo);
+            ARBFramebufferObject.glBlitFramebuffer(0, 0, width, height, 0, 0, width, height,
+                    GL11.GL_DEPTH_BUFFER_BIT, GL11.GL_NEAREST);
+            ARBFramebufferObject.glBindFramebuffer(ARBFramebufferObject.GL_DRAW_FRAMEBUFFER, draw);
+            if (GL11.glGetError() == GL11.GL_NO_ERROR) return true;
+            // a blit the driver refused (format mismatch): drop our FBO and use the plain copy from now on
+            ARBFramebufferObject.glDeleteFramebuffers(depthFbo);
+            depthFbo = -1;
+            return false;
+        } catch (Throwable t) {
+            depthFbo = -1;
+            return false;
+        }
+    }
+
+    /** Once per session: how depth was read and what it holds at the centre, to tell an empty copy apart. */
+    private static void logDepth(boolean blitted) {
+        loggedDepth = true;
+        try {
+            FloatBuffer px = BufferUtils.createFloatBuffer(1);
+            GL11.glReadPixels(width / 2, height / 2, 1, 1, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, px);
+            float source = px.get(0);
+            FloatBuffer tex = BufferUtils.createFloatBuffer(width * height);
+            GL11.glGetTexImage(GL11.GL_TEXTURE_2D, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, tex);
+            float copied = tex.get((height / 2) * width + width / 2);
+            while (GL11.glGetError() != GL11.GL_NO_ERROR) { /* diagnostics only */ }
+            LOG.info("Motion blur: depth via " + (blitted ? "blit" : "copy") + ", format 0x" + Integer.toHexString(depthFormat)
+                    + ", " + width + "x" + height + ", centre depth " + source + " (copied " + copied + ")");
+        } catch (Throwable t) {
+            LOG.info("Motion blur: depth via " + (blitted ? "blit" : "copy") + " (diagnostic failed: " + t + ")");
+        }
+    }
+
+    /** The source's real depth format, or failing that the other one (with or without stencil); true when that copies. */
     private static boolean retryDepthFormat() {
-        depthFormat = depthFormat == EXTPackedDepthStencil.GL_DEPTH24_STENCIL8_EXT
+        int source = sourceDepthFormat();
+        if (source != 0 && source != depthFormat) depthFormat = source;
+        else depthFormat = depthFormat == EXTPackedDepthStencil.GL_DEPTH24_STENCIL8_EXT
                 ? GL14.GL_DEPTH_COMPONENT24 : EXTPackedDepthStencil.GL_DEPTH24_STENCIL8_EXT;
         allocDepth();
         GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
         return GL11.glGetError() == GL11.GL_NO_ERROR;
+    }
+
+    /** The internal format of the bound framebuffer's depth attachment, so the copy target matches it; 0 if unknown. */
+    private static int sourceDepthFormat() {
+        try {
+            if (!org.lwjgl.opengl.GLContext.getCapabilities().GL_ARB_framebuffer_object) return 0;
+            if (GL11.glGetInteger(ARBFramebufferObject.GL_READ_FRAMEBUFFER_BINDING) == 0) return 0;
+            int type = ARBFramebufferObject.glGetFramebufferAttachmentParameteri(ARBFramebufferObject.GL_READ_FRAMEBUFFER,
+                    ARBFramebufferObject.GL_DEPTH_ATTACHMENT, ARBFramebufferObject.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE);
+            int name = ARBFramebufferObject.glGetFramebufferAttachmentParameteri(ARBFramebufferObject.GL_READ_FRAMEBUFFER,
+                    ARBFramebufferObject.GL_DEPTH_ATTACHMENT, ARBFramebufferObject.GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME);
+            int format = 0;
+            if (type == ARBFramebufferObject.GL_RENDERBUFFER) {
+                int saved = GL11.glGetInteger(ARBFramebufferObject.GL_RENDERBUFFER_BINDING);
+                ARBFramebufferObject.glBindRenderbuffer(ARBFramebufferObject.GL_RENDERBUFFER, name);
+                format = ARBFramebufferObject.glGetRenderbufferParameteri(ARBFramebufferObject.GL_RENDERBUFFER,
+                        ARBFramebufferObject.GL_RENDERBUFFER_INTERNAL_FORMAT);
+                ARBFramebufferObject.glBindRenderbuffer(ARBFramebufferObject.GL_RENDERBUFFER, saved);
+            } else if (type == GL11.GL_TEXTURE) {
+                int saved = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, name);
+                format = GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, GL11.GL_TEXTURE_INTERNAL_FORMAT);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, saved);
+            }
+            while (GL11.glGetError() != GL11.GL_NO_ERROR) { /* a failed query just means unknown */ }
+            return format;
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     // frame blending (the temporal half of natural-motionblur)
@@ -484,11 +586,9 @@ public final class MotionBlurRenderer {
         height = h;
         colorTex = newColorTexture();
         depthTex = GL11.glGenTextures();
-        if (depthFormat == 0) {
-            // Forge's stencil switch doesn't exist here: vanilla's buffer is
-            // depth only.
-            depthFormat = GL14.GL_DEPTH_COMPONENT24;
-        }
+        int source = sourceDepthFormat();
+        if (source != 0) depthFormat = source;
+        else if (depthFormat == 0) depthFormat = GL14.GL_DEPTH_COMPONENT24; // vanilla's buffer is depth only
         allocDepth();
         return true;
     }
@@ -498,7 +598,8 @@ public final class MotionBlurRenderer {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, depthTex);
         params();
         GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL14.GL_TEXTURE_COMPARE_MODE, GL11.GL_NONE);
-        boolean packed = depthFormat == EXTPackedDepthStencil.GL_DEPTH24_STENCIL8_EXT;
+        boolean packed = depthFormat == EXTPackedDepthStencil.GL_DEPTH24_STENCIL8_EXT
+                || depthFormat == EXTPackedDepthStencil.GL_DEPTH_STENCIL_EXT;
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, depthFormat, width, height, 0,
                 packed ? EXTPackedDepthStencil.GL_DEPTH_STENCIL_EXT : GL11.GL_DEPTH_COMPONENT,
                 packed ? EXTPackedDepthStencil.GL_UNSIGNED_INT_24_8_EXT : GL11.GL_UNSIGNED_INT, (ByteBuffer) null);
@@ -539,6 +640,8 @@ public final class MotionBlurRenderer {
     public static void release() {
         if (colorTex != 0) GL11.glDeleteTextures(colorTex);
         if (depthTex != 0) GL11.glDeleteTextures(depthTex);
+        if (depthFbo > 0) ARBFramebufferObject.glDeleteFramebuffers(depthFbo);
+        depthFbo = 0;
         if (prevTex != 0) GL11.glDeleteTextures(prevTex);
         colorTex = depthTex = prevTex = 0;
         for (int i = 0; i < MAX_HISTORY; i++) {
@@ -551,6 +654,8 @@ public final class MotionBlurRenderer {
         width = height = 0;
         havePrev = false;
         frameStarted = false;
+        depthUnavailable = false;
+        depthFailures = 0;
     }
 
     // shaders

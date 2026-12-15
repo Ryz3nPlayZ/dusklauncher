@@ -3,8 +3,13 @@
 Every DUSK PROFILE (a NEW INSTANCE version card, and the instance seeded on
 first run) is Fabric plus this set, resolved **live** for that exact game
 version by `mods::install_dusk_essentials` (lineup in `DUSK_ESSENTIALS`).
-Each mod takes its newest **release** build for the version; a beta/alpha
-only when the mod has no release there at all (`modrinth::newest_preferring_release`).
+A mod that's also in Performium (Modrinth `performium-was-taken`, MIT, one
+pack per game version, each tested as a set) takes the exact build in
+Performium's newest pack for that version (`mods::performium_pins`), so
+Sodium, Iris, Sodium Extra, Reese's, Lithium, MoreCulling and friends land
+as a set that's known to load. Any other mod takes its newest **release**
+build; a beta/alpha only when it has no release there at all
+(`modrinth::newest_preferring_release`).
 A mod with no build for that version is skipped. Required dependencies
 (Cloth Config, Text Placeholder API, OneConfig, Kotlin, …) are pulled in
 afterwards, and the instance gets the tuned video defaults
