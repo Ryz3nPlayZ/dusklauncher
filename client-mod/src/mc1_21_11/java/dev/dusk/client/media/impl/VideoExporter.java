@@ -158,8 +158,27 @@ public final class VideoExporter {
         }
         Path fetched = FfmpegFetcher.target();
         if (fetched != null) candidates.add(fetched);
-        for (Path c : candidates) if (Files.isRegularFile(c) && Files.isExecutable(c)) return c;
+        for (Path c : candidates) if (Files.isRegularFile(c) && Files.isExecutable(c) && starts(c)) return c;
         return null;
+    }
+
+    /** True when the binary runs: Homebrew's can be left linking a library an upgrade removed, and then dies at launch. */
+    private static boolean starts(Path exe) {
+        try {
+            Process p = new ProcessBuilder(exe.toString(), "-version").redirectErrorStream(true).start();
+            p.getInputStream().readAllBytes();
+            if (!p.waitFor(8, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return false;
+            }
+            if (p.exitValue() == 0) return true;
+        } catch (IOException e) {
+            // fall through
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        LOG.warn("Skipping {}: it doesn't start (try brew reinstall ffmpeg)", exe);
+        return false;
     }
 
     /** The encoder settings for each ffmpeg, worked out once. */

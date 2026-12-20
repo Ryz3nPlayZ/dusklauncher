@@ -953,6 +953,8 @@ pub async fn install_and_launch(
         }
         _ => None,
     };
+    // recording and clips need an ffmpeg that starts; Homebrew's can be broken
+    let ffmpeg = crate::ffmpeg::ensure(&state).await;
     let profile = {
         let mut p = profile;
         p.jvm_args.retain(|a| {
@@ -961,6 +963,7 @@ pub async fn install_and_launch(
                 && !a.starts_with("-Ddusk.loadout=")
                 && !a.starts_with("-Ddusk.replay=")
                 && !a.starts_with("-Ddusk.tools=")
+                && !a.starts_with("-Ddusk.ffmpeg=")
                 && !a.starts_with("-Ddusk.host=")
                 && !a.starts_with("-Ddusk.link=")
                 && !a.starts_with("-Ddusk.scene=")
@@ -968,6 +971,9 @@ pub async fn install_and_launch(
         // the title screen draws the launcher's background: tell it which
         if state.settings.lock().unwrap().theme == "nether" {
             p.jvm_args.push("-Ddusk.scene=nether".into());
+        }
+        if let Some(f) = &ffmpeg {
+            p.jvm_args.push(format!("-Ddusk.ffmpeg={}", f.display()));
         }
         if p.loader == Loader::Forge {
             p.jvm_args.extend(fasterlauncher_core::forge::JVM_ARGS.iter().map(|a| a.to_string()));

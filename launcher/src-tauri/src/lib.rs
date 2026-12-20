@@ -9,6 +9,7 @@ mod crash;
 mod discord;
 mod dusk;
 mod duskplus;
+mod ffmpeg;
 mod game_link;
 mod friends;
 mod hosting;
