@@ -3,12 +3,16 @@ package dev.dusk.client.render.sky;
 import dev.dusk.client.compat.Compat;
 import dev.dusk.client.modules.render.CustomSkies;
 import dev.dusk.client.perf.Perf;
+import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.material.FogType;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fStack;
 import org.joml.Matrix4fc;
@@ -18,6 +22,7 @@ import org.joml.Vector4f;
 
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -49,6 +54,10 @@ public final class CustomSkyEngine {
     private static WeakReference<ClientLevel> layersLevel = new WeakReference<>(null);
     private static float celestial, rainLevel, thunderLevel;
 
+    // what the last frame drew, for the fog to take its colour from
+    private static final List<SkyFog.Drawn> drawn = new ArrayList<>();
+    private static WeakReference<ClientLevel> drawnLevel = new WeakReference<>(null);
+
     private CustomSkyEngine() {}
 
     /** The sky renderer was rebuilt (a resource reload): read the packs again before the next frame. */
@@ -76,6 +85,7 @@ public final class CustomSkyEngine {
         Minecraft mc = Minecraft.getInstance();
         try {
             skies = CustomSkyLoader.load(mc.getResourceManager());
+            drawn.clear();
         } catch (Throwable t) {
             skies = new CustomSkyLoader.Skies(List.of(), List.of());
             System.err.println("[DuskClient] couldn't read the resource packs' custom skies: " + t);
@@ -113,6 +123,8 @@ public final class CustomSkyEngine {
         Entity camera = Minecraft.getInstance().getCameraEntity();
         BlockPos pos = camera == null ? null : camera.blockPosition();
         long dayTime = Compat.dayTime(level);
+        drawn.clear();
+        drawnLevel = frameLevel;
         int timeOfDay = (int) (dayTime % SkyLayer.DAY);
         if (timeOfDay < 0) timeOfDay += SkyLayer.DAY;
         for (SkyLayer layer : layers) {
@@ -120,12 +132,44 @@ public final class CustomSkyEngine {
             float alpha = layer.alpha(level, pos, timeOfDay, rainLevel, thunderLevel);
             if (alpha < 0.0001f) continue;
             Matrix4f mv = new Matrix4f(base);
+            Quaternionf turn = new Quaternionf();
             if (layer.rotate) {
                 float rad = layer.rotation(dayTime, celestial) * Mth.DEG_TO_RAD;
-                mv.rotate(new Quaternionf().rotationAxis(rad, layer.axisX, layer.axisY, layer.axisZ));
+                turn.rotationAxis(rad, layer.axisX, layer.axisY, layer.axisZ);
+                mv.rotate(turn);
             }
             sink.draw(layer.texture, layer.blend, mv, color(layer.blend, alpha));
+            if (layer.sheet != null) {
+                // the overworld's sky is turned -90° about Y as a whole (see CustomSkyMixin); undo both turns
+                Quaternionf toCube = turn.conjugate().rotateY(end ? 0 : 90 * Mth.DEG_TO_RAD);
+                drawn.add(new SkyFog.Drawn(layer.sheet, layer.blend, alpha, v -> {
+                    Vector3f r = toCube.transform(new Vector3f(v[0], v[1], v[2]));
+                    return new float[] {r.x, r.y, r.z};
+                }));
+            }
         }
+    }
+
+    /**
+     * Vanilla's fog colour (ARGB) with the sky drawn around the horizon where
+     * the camera looks blended over it.
+     */
+    public static int fogColor(ClientLevel level, float yaw, int vanilla) {
+        if (!CustomSkies.matchFog() || drawnLevel.get() != level || frameLevel.get() != level) return vanilla;
+        return SkyFog.color(drawn, vanilla, yaw);
+    }
+
+    /**
+     * The same for a fog colour vanilla worked out for every kind of fog:
+     * water, lava, snow, blindness and darkness keep their own.
+     */
+    public static void tint(Camera camera, ClientLevel level, Vector4f fog) {
+        if (camera.getFluidInCamera() != FogType.NONE) return;
+        if (camera.getEntity() instanceof LivingEntity e
+                && (e.hasEffect(MobEffects.BLINDNESS) || e.hasEffect(MobEffects.DARKNESS))) return;
+        int rgb = fogColor(level, camera.getYRot(), Math.round(Mth.clamp(fog.x, 0, 1) * 255) << 16
+                | Math.round(Mth.clamp(fog.y, 0, 1) * 255) << 8 | Math.round(Mth.clamp(fog.z, 0, 1) * 255));
+        fog.set((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, fog.w);
     }
 
     /** What the texture is multiplied by, so each blend fades the way OptiFine's does. */

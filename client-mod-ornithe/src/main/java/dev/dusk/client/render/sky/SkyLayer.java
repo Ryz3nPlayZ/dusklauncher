@@ -19,6 +19,8 @@ final class SkyLayer {
     private static final float UNSET = -1;
 
     final Identifier texture;
+    /** the texture shrunk for {@link SkyFog}, or null if it couldn't be read */
+    int[] sheet;
     final int blend;
     /** no fade times given: shown all day */
     final boolean alwaysOn;

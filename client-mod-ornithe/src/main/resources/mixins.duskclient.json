@@ -71,6 +71,7 @@
     "WaypointChatMixin",
     "PumpkinOverlayMixin",
     "FogControlMixin",
+    "SkyFogMixin",
     "ItemScaleMixin",
     "SoundChangerMixin",
     "AutoReconnectMixin",

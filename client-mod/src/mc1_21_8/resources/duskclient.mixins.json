@@ -86,7 +86,7 @@
     "WeatherTickMixin",
     "WeatherSkyMixin",
     "WeatherRenderMixin",
-    "WeatherFogMixin",
+    "WeatherFogMixin", "SkyFogMixin",
     "WeatherAttributesMixin",
     "TimeChangerMixin",
     "FogMixin",

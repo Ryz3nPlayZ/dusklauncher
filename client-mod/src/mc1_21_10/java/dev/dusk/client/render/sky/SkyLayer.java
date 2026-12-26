@@ -41,6 +41,8 @@ final class SkyLayer {
     /** empty: every day */
     final int[][] days;
     final int daysLoop;
+    /** the texture shrunk for {@link SkyFog}, or null if it couldn't be read */
+    int[] sheet;
 
     /** biome/height alpha, eased over {@link #transition} seconds */
     private float positionAlpha = UNSET;

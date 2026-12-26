@@ -11,6 +11,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.util.math.BlockPos;
 import org.lwjgl.opengl.GL11;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -28,6 +29,9 @@ public final class CustomSkyRenderer {
     private static boolean broken;
     private static List<List<SkyLayer>> skies = Collections.emptyList();
     private static ClientWorld layersWorld;
+    // what the last frame drew, for the fog to take its colour from
+    private static final List<SkyFog.Drawn> drawn = new ArrayList<>();
+    private static ClientWorld drawnWorld;
 
     private CustomSkyRenderer() {}
 
@@ -69,6 +73,7 @@ public final class CustomSkyRenderer {
                 dirty = false;
                 skies = CustomSkyLoader.load(Minecraft.getInstance().getResourceManager());
                 layersWorld = null;
+                drawn.clear();
             }
             if (skies.size() <= index || skies.get(index).isEmpty()) return false;
             if (layersWorld != world) {
@@ -95,6 +100,9 @@ public final class CustomSkyRenderer {
         float thunder = world.getThunder(tickDelta);
         // 1.8.9's thunder level already has the rain level multiplied in
         if (rain > 0) thunder /= rain;
+        drawn.clear();
+        drawnWorld = world;
+        boolean end = world.dimension.getId() == 1;
         for (SkyLayer layer : layers) {
             if (!layer.showing(dayTime, timeOfDay)) continue;
             float alpha = layer.alpha(world, pos, timeOfDay, rain, thunder);
@@ -107,10 +115,24 @@ public final class CustomSkyRenderer {
                 blend(layer.blend, alpha);
                 Minecraft.getInstance().getTextureManager().bind(layer.texture);
                 cube();
+                if (layer.sheet != null) {
+                    float angle = layer.rotate ? layer.rotation(dayTime, celestial) : 0;
+                    drawn.add(new SkyFog.Drawn(layer.sheet, layer.blend, alpha, v -> {
+                        // the overworld's sky is turned -90° about Y as a whole; undo that, then the layer's turn
+                        float[] d = end ? v : SkyFog.rotate(v, 0, 1, 0, 90);
+                        return SkyFog.rotate(d, layer.axisX, layer.axisY, layer.axisZ, -angle);
+                    }));
+                }
             } finally {
                 GlStateManager.popMatrix();
             }
         }
+    }
+
+    /** Vanilla's fog colour (RGB) with the sky drawn around the horizon where the camera looks blended over it. */
+    public static int fogColor(ClientWorld world, float yaw, int vanilla) {
+        if (broken || !CustomSkies.matchFog() || drawnWorld != world) return vanilla;
+        return SkyFog.color(drawn, vanilla, yaw);
     }
 
     /** OptiFine's Blender.setupBlend: each mode's GL blend and the colour that fades it. */

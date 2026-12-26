@@ -8,3 +8,5 @@ java/dev/dusk/client/mixin/RenderPipelinesAccessor.java
 java/dev/dusk/client/render/CrosshairRenderer.java
 # No cube-map texture to swap before 1.21.8: the lobby falls back to the panorama
 java/dev/dusk/client/mixin/lobby/LobbyCubeMapMixin.java
+# 1.21.5 and older tint the fog from their own WeatherFogMixin
+java/dev/dusk/client/mixin/SkyFogMixin.java

@@ -66,6 +66,11 @@ java {
     toolchain.languageVersion = JavaLanguageVersion.of(21)
 }
 
+// The sky-fog colour maths is plain Java, shared with the modern client.
+tasks.compileJava {
+    source(file("../client-mod/src/main/java/dev/dusk/client/render/sky/SkyFog.java"))
+}
+
 tasks.withType<JavaCompile>().configureEach {
     options.release = 21
     options.encoding = "UTF-8"

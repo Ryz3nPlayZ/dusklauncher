@@ -110,7 +110,7 @@ final class CustomSkyLoader {
         }
         int[][] heights = p.containsKey("heights") ? ranges(p.getProperty("heights"), true) : null;
 
-        return new SkyLayer(texture, blend(p.getProperty("blend")), fade.length == 0,
+        SkyLayer layer = new SkyLayer(texture, blend(p.getProperty("blend")), fade.length == 0,
                 fade.length == 0 ? 0 : fade[0], fade.length == 0 ? 0 : fade[1],
                 fade.length == 0 ? 0 : fade[2], fade.length == 0 ? 0 : fade[3],
                 parseBoolean(p.getProperty("rotate"), true), speed, axis, clear, rain, thunder,
@@ -118,6 +118,12 @@ final class CustomSkyLoader {
                 biomeCondition, biomeInclusion, List.copyOf(biomes),
                 heights != null, heights == null ? new int[0][] : heights,
                 days == null ? new int[0][] : days, daysLoop);
+        try (InputStream in = resources.getResource(texture).orElseThrow().open()) {
+            layer.sheet = SkyFog.shrink(in);
+        } catch (Exception e) {
+            // the fog just keeps vanilla's colour
+        }
+        return layer;
     }
 
     /** {@code {}} for always on, the four normalised times, or null for a fade OptiFine rejects. */

@@ -1,8 +1,11 @@
 package dev.dusk.client.mixin;
 
+import com.llamalad7.mixinextras.injector.ModifyReturnValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import dev.dusk.client.modules.render.WeatherChanger;
+import dev.dusk.client.render.sky.CustomSkyEngine;
+import net.minecraft.client.Camera;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.fog.environment.AtmosphericFogEnvironment;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,5 +32,11 @@ public class WeatherFogMixin {
     private float duskclient$thunderFog(ClientLevel level, float delta, Operation<Float> original) {
         if (WeatherChanger.active()) return WeatherChanger.stormStrength(delta);
         return original.call(level, delta);
+    }
+
+    /** Custom skies: the fog takes the sky's own colour, so the two meet without a seam. */
+    @ModifyReturnValue(method = "getBaseColor", at = @At("RETURN"))
+    private int duskclient$skyFog(int color, ClientLevel level, Camera camera, int renderDistance, float partialTick) {
+        return CustomSkyEngine.fogColor(level, camera.yRot(), color);
     }
 }
